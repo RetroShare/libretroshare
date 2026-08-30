@@ -308,5 +308,19 @@ CrashStackTrace::CrashStackTrace()
 
 	print_stacktrace(false);
 
-	exit(-signum);
+	/* Re-raise the signal with its default action instead of calling exit(),
+	 * which would run atexit handlers and static destructors on a process
+	 * that may be corrupted, with locks held by the crashing thread. On POSIX
+	 * the signal is blocked while its handler runs: unblock it, otherwise
+	 * raise() only leaves it pending and _Exit() ends the process without a
+	 * core dump. */
+	signal(signum, SIG_DFL);
+#ifndef _WIN32
+	sigset_t unblock;
+	sigemptyset(&unblock);
+	sigaddset(&unblock, signum);
+	pthread_sigmask(SIG_UNBLOCK, &unblock, nullptr);
+#endif
+	raise(signum);
+	_Exit(128 + signum);
 }
