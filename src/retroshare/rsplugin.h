@@ -40,6 +40,7 @@ class RsServiceControl ;
 class RsReputations ;
 class RsTurtle ;
 class RsGxsTunnelService ;
+class RsGxsNetTunnelService ;
 class RsDht ;
 class RsMail ;
 class RsChats ;
@@ -87,6 +88,9 @@ namespace resource_api
 // main value that decides for compatibility.
 //
 #define RS_PLUGIN_API_VERSION        0x000101
+
+// RsPlugInInterfaces::mGxsNetTunnel is available (distant GXS sync for plugins).
+#define RS_PLUGIN_HAS_GXS_NET_TUNNEL 1
 
 // Used for the status of plugins.
 //
@@ -136,6 +140,10 @@ public:
     RsUtil::inited_ptr<RsReputations>   mReputations;
     RsUtil::inited_ptr<RsPosted>        mPosted;
     RsUtil::inited_ptr<RsWire>          mWire;
+#endif
+    // Shared GXS distant sync service (NULL when built without
+    // RS_USE_GXS_DISTANT_SYNC). Kept last so older plugins keep their layout.
+    RsUtil::inited_ptr<RsGxsNetTunnelService> mGxsNetTunnel;
 };
 
 class RsPlugin
