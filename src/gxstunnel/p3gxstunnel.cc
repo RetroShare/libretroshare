@@ -1743,7 +1743,13 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 	    cs->status = RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION;
 	    cs->PeerId(RsPeerId(tunnel_id)) ;
 
-	    locked_sendEncryptedTunnelData(cs) ;	// that needs to be done off-mutex and before we close the tunnel also ignoring failure.
+	    // Sent before the contact is erased below, and failures are ignored. The send reads the contact and the virtual
+	    // peer maps, which the turtle thread and flush() change at the same time, so it needs the mutex like any other
+	    // locked_ call.
+	    {
+		    RsStackMutex stack(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+		    locked_sendEncryptedTunnelData(cs) ;
+	    }
 	    delete cs ;
 
 	    if(direction == RsTurtleGenericTunnelItem::DIRECTION_SERVER) 	// nothing more to do for server side.
