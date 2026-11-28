@@ -160,12 +160,13 @@ private:
     {
     public:
         GxsTunnelPeerInfo()
-            : last_contact(0), last_keep_alive_sent(0), status(GxsTunnelStatus::UNKNOWN), total_sent(0), total_received(0)
+            : last_contact(0), last_keep_alive_sent(0),last_tunnel_campain(0), status(GxsTunnelStatus::UNKNOWN), total_sent(0), total_received(0)
         {
         }
 
         rstime_t last_contact ; 		// used to keep track of working connexion
         rstime_t last_keep_alive_sent ;	// last time we sent a keep alive packet.
+        rstime_t last_tunnel_campain ;	// last time we asked turtle for new tunnels
 
         GxsTunnelStatus status ;                              // info: do we have a tunnel ?
         RsPeerId preferred_virtual_peer_id;                   // chosen among the tunnels given by the turtle router. Identifies the tunnel.

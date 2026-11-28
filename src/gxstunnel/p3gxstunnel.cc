@@ -207,6 +207,10 @@ void p3GxsTunnelService::updateTunnels()
             else
                 std::cerr << "   Keeping it." << std::endl;
 #endif
+            // At this point the tunnel has at least one working vpid. So we mark it as CAN_TALK. We do not notify because the notification will need
+            // services.
+
+            tunnel_it->second.status = GxsTunnelStatus::CAN_TALK;
         }
         // 2 - check tunnels health
 
@@ -222,7 +226,7 @@ void p3GxsTunnelService::updateTunnels()
 
             // 1 - Remove any tunnel that was remotely closed, since we cannot use it anymore.
 
-            if(tunnel.last_contact + 20 < now)
+            if(tunnel.last_contact + 20 < now && tunnel.local_services.empty())
             {
                 std::cerr << " not used for " << now - tunnel.last_contact << " secs. Removing this tunnel." << std::endl;
 
@@ -263,13 +267,15 @@ void p3GxsTunnelService::updateTunnels()
             }
             // 2 - re-digg client side tunnels for which all vpids have died out
 
-            if(tunnel.last_contact+20+GXS_TUNNEL_KEEP_ALIVE_TIMEOUT < now && !tunnel.local_services.empty())
+            if(tunnel.last_contact+20+GXS_TUNNEL_KEEP_ALIVE_TIMEOUT < now && !tunnel.local_services.empty() && tunnel.last_tunnel_campain + 60 < now)
             {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
                 std::cerr << "(II) GxsTunnelService:: connection interrupted with peer and acting as client. Re-digging tunnels." << std::endl;
 #endif
                 // Also reset turtle router monitoring so as to make the tunnel handling more responsive. If we don't do that,
                 // the TR will wait 60 secs for the tunnel to die, which causes a significant waiting time for the client service
+
+                tunnel.last_tunnel_campain = now;
 
                 mTurtle->forceReDiggTunnels( tunnel.hash );
             }
@@ -510,7 +516,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
 
         pinfo.last_contact = time(nullptr);
 
-        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
+        should_notify = true;									// we always notify. Since tunnels are switched to "CAN_TALK" in updateTunnels() where the service info is not available.
         pinfo.status = GxsTunnelStatus::CAN_TALK;
 
         if(pinfo.preferred_virtual_peer_id.isNull())           // chosen among the tunnels given by the turtle router. Identifies the tunnel.
@@ -1374,32 +1380,34 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
 
         if(!locked_sendDHPublicKey(vpid_info.dh,vpid_info.own_gxs_id,vpid))
             std::cerr << "  (EE) Cannot send DH public key. Something went wrong." << std::endl;
+
+        return;
     }
-    else
-    {
-        vpid_info.status = GxsTunnelVirtualPeerIdStatus::DH_DONE ;
 
-        // Now hash the key buffer into a 16 bytes key.
-        memcpy(vpid_info.aes_key, RsDirUtil::sha1sum(key_buff,size).toByteArray(),GXS_TUNNEL_AES_KEY_SIZE) ;
+    vpid_info.status = GxsTunnelVirtualPeerIdStatus::DH_DONE ;
 
-        // then we send an ACK packet to notify that the tunnel works. That's useful
-        // because it makes the peer at the other end of the tunnel know that all
-        // intermediate peer in the tunnel are able to transmit the data.
-        // However, it is not possible here to call sendTurtleData(), without dead-locking
-        // the turtle router, so we store the item is a list of items to be sent.
+    // Now hash the key buffer into a 16 bytes key.
+    memcpy(vpid_info.aes_key, RsDirUtil::sha1sum(key_buff,size).toByteArray(),GXS_TUNNEL_AES_KEY_SIZE) ;
 
-        RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
+    // then we send an ACK packet to notify that the tunnel works. That's useful
+    // because it makes the peer at the other end of the tunnel know that all
+    // intermediate peer in the tunnel are able to transmit the data.
+    // However, it is not possible here to call sendTurtleData(), without dead-locking
+    // the turtle router, so we store the item is a list of items to be sent.
 
-        cs->status = RS_GXS_TUNNEL_FLAG_ACK_DISTANT_CONNECTION;
-        cs->PeerId(RsPeerId(tunnel_id)) ;
+    RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
 
-        pendingGxsTunnelItems.push_back(cs) ;
-    }
+    cs->status = RS_GXS_TUNNEL_FLAG_ACK_DISTANT_CONNECTION;
+    cs->PeerId(RsPeerId(tunnel_id)) ;
+
+    pendingGxsTunnelItems.push_back(cs) ;
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  DH key computation successed. New key in place." << std::endl;
+    std::cerr << "  DH key computed. Connection to VPID " << vpid << " is now secured!" << std::endl;
+    std::cerr << "  Key computed: " << RsUtil::BinToHex((char*)vpid_info.aes_key,16) << std::endl;
+    std::cerr << "  Sending a ACK packet." << std::endl;
 #endif
-    
+
 #ifdef TO_REMOVE
     // make a hash of destination and source GXS ids in order to create the tunnel name
 
@@ -1414,12 +1422,6 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     pinfo.to_gxs_id = item->signature.keyId;	// this is already set for client side but not for server side.
     
     // note: the hash might still be nn initialised on server side.
-#endif
-
-#ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  DH key computed. Connection to VPID " << vpid << " is now secured!" << std::endl;
-    std::cerr << "  Key computed: " << RsUtil::BinToHex((char*)vpid_info.aes_key,16) << std::endl;
-    std::cerr << "  Sending a ACK packet." << std::endl;
 #endif
 }
 
@@ -1883,6 +1885,7 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
     pinfo.hash = hash ;
     pinfo.local_services.insert(service_id);
     pinfo.preferred_virtual_peer_id.clear();
+    pinfo.last_tunnel_campain = now;
 #ifdef TO_REMOVE
     memset(info.aes_key,0,GXS_TUNNEL_AES_KEY_SIZE) ;
 #endif
