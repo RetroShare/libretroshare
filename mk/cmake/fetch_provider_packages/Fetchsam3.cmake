@@ -59,9 +59,9 @@ ExternalProject_Add(sam3_external
 	GIT_PROGRESS TRUE
 	CONFIGURE_COMMAND ""
   BUILD_COMMAND ${envmod_build} make build
-	PATCH_COMMAND ${GIT_EXECUTABLE} reset --hard
-	COMMAND ${Patch_EXECUTABLE} -tNp1 -i
-		"${CMAKE_CURRENT_LIST_DIR}/sam3.patch"
+	# PATCH_COMMAND ${GIT_EXECUTABLE} reset --hard
+	# COMMAND ${Patch_EXECUTABLE} -tNp1 -i
+	# 	"${CMAKE_CURRENT_LIST_DIR}/sam3.patch"
 	INSTALL_COMMAND ""
 	BUILD_IN_SOURCE TRUE
 	BUILD_ALWAYS TRUE

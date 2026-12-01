@@ -42,7 +42,6 @@ FetchContent_Declare(udp-discovery-cpp
 	GIT_REPOSITORY "https://github.com/truvorskameikin/udp-discovery-cpp.git"
 	GIT_TAG ${FETCH_udp-discovery-cpp_GIT_TAG}
 	GIT_PROGRESS TRUE
-	PATCH_COMMAND sed -i -e "s/^cmake_minimum_required(VERSION 3.0)\$/cmake_minimum_required(VERSION 3.0...4.4)/" CMakeLists.txt
 )
 FetchContent_MakeAvailable(udp-discovery-cpp)
 set(udp-discovery-cpp_FOUND TRUE)
