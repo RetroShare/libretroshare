@@ -81,6 +81,10 @@ public:
         bool locked_writeKeyringToDisk(bool secret, const std::string& keyring_file) override;
         bool locked_updateKeyringFromDisk(bool secret, const std::string& keyring_file) override;
 
+        bool locked_saveKeyring(bool secret);
+        bool locked_importKeyring(const std::string& path, uint32_t flags);
+        bool locked_importKeyringFile(const std::string& path, uint32_t flags);
+
         bool importKeyPairData(rnp_input_t input);
         bool encryptData(const RsPgpId& key_id, bool armored, rnp_input_t input, rnp_output_t output);
 
