@@ -25,6 +25,7 @@
 #include "rsitems/rsposteditems.h"
 
 #include <math.h>
+#include <functional>
 #include <typeinfo>
 
 
@@ -98,6 +99,158 @@ bool p3Posted::getGroupData(const uint32_t &token, std::vector<RsPostedGroup> &g
 	return ok;
 }
 
+template<class T> static void sortPostMetas(
+        std::vector<T>& posts,
+        const std::function< RsMsgMetaData& (T&) >& get_meta,
+        std::map<RsGxsMessageId,
+                 std::pair<uint32_t, std::set<RsGxsMessageId> > >& original_versions )
+{
+    std::map<RsGxsMessageId,uint32_t> search_map;
+    for(uint32_t i = 0; i < posts.size(); ++i)
+        search_map[get_meta(posts[i]).mMsgId] = i;
+
+    for(uint32_t i = 0; i < posts.size(); ++i)
+    {
+        std::function<RsGxsMessageId (
+                uint32_t, std::set<RsGxsMessageId>&,
+                rstime_t, uint32_t, int)> recurs_find_top_level =
+        [&posts,&search_map,&recurs_find_top_level,&original_versions,&get_meta]
+        ( uint32_t index, std::set<RsGxsMessageId>& collected_versions,
+          rstime_t newest_time, uint32_t newest_index, int /*depth*/ )
+        -> RsGxsMessageId
+        {
+            const auto& m(get_meta(posts[index]));
+
+            if(m.mPublishTs > newest_time)
+            {
+                newest_index = index;
+                newest_time  = m.mPublishTs;
+            }
+            collected_versions.insert(m.mMsgId);
+
+            RsGxsMessageId top_level_id;
+            std::map<RsGxsMessageId,uint32_t>::const_iterator it;
+
+            if(m.mOrigMsgId.isNull() || m.mOrigMsgId == m.mMsgId)
+            {
+                top_level_id = m.mMsgId;
+            }
+            else if((it = search_map.find(m.mOrigMsgId)) == search_map.end())
+            {
+                // Parent not in our set: still treat the known root as the
+                // chain origin so that a later version referring to a
+                // deleted parent still gets grouped correctly.
+                top_level_id = m.mOrigMsgId;
+                collected_versions.insert(m.mOrigMsgId);
+            }
+            else
+            {
+                top_level_id = recurs_find_top_level(
+                            it->second, collected_versions,
+                            newest_time, newest_index, 0);
+                // Cache: avoid re-walking this node if it is met again.
+                get_meta(posts[index]).mOrigMsgId = top_level_id;
+                return top_level_id;
+            }
+
+            auto vit = original_versions.find(top_level_id);
+            if(vit != original_versions.end())
+            {
+                if(get_meta(posts[vit->second.first]).mPublishTs < newest_time)
+                    vit->second.first = newest_index;
+            }
+            else
+            {
+                original_versions[top_level_id].first = newest_index;
+            }
+            original_versions[top_level_id].second.insert(
+                        collected_versions.begin(), collected_versions.end());
+
+            return top_level_id;
+        };
+
+        std::set<RsGxsMessageId> versions_set;
+        recurs_find_top_level(i, versions_set,
+                              get_meta(posts[i]).mPublishTs, i, 0);
+    }
+}
+
+void p3Posted::sortPosts(std::vector<RsPostedPost>& posts,
+                         const std::vector<RsGxsComment>& comments,
+                         const std::vector<RsGxsVote>& votes) const
+{
+    if(posts.empty()) return;
+
+    // ---- 1. Group by version chain ----
+    std::function< RsMsgMetaData& (RsPostedPost&) > get_meta =
+            [](RsPostedPost& p) -> RsMsgMetaData& { return p.mMeta; };
+    std::map<RsGxsMessageId,
+             std::pair<uint32_t, std::set<RsGxsMessageId> > > original_versions;
+    sortPostMetas(posts, get_meta, original_versions);
+
+    // ---- 2. Compute per-version stats from the votes/comments vectors ----
+    std::map<RsGxsMessageId,uint32_t> post_indices;
+    for(uint32_t i = 0; i < posts.size(); ++i)
+    {
+        post_indices[posts[i].mMeta.mMsgId] = i;
+        posts[i].mUpVotes   = 0;
+        posts[i].mDownVotes = 0;
+        posts[i].mComments  = 0;
+    }
+    for(const auto& c : comments)
+    {
+        auto it = post_indices.find(c.mMeta.mThreadId);
+        if(it != post_indices.end())
+            ++posts[it->second].mComments;
+    }
+    for(const auto& v : votes)
+    {
+        auto it = post_indices.find(v.mMeta.mThreadId);
+        if(it == post_indices.end()) continue;
+        if(v.mVoteType == GXS_VOTE_UP)
+            ++posts[it->second].mUpVotes;
+        else if(v.mVoteType == GXS_VOTE_DOWN)
+            ++posts[it->second].mDownVotes;
+    }
+
+    // ---- 3. Roll older versions' stats into the newest version, then
+    //         keep only the newest version of each chain ----
+    std::map<uint32_t,RsGxsMessageId> ids;
+    for(const auto& ov : original_versions)
+        ids[ov.second.first] = ov.first;   // index-of-newest -> chain root
+
+    std::vector<RsPostedPost> mPosts;
+    mPosts.reserve(ids.size());
+    for(const auto& id_pair : ids)
+    {
+        mPosts.push_back(std::move(posts[id_pair.first]));
+        auto& latest = mPosts.back();
+        latest.mOlderVersions = original_versions[id_pair.second].second;
+
+        // Aggregate vote / comment stats across the whole chain.
+        for(const auto& o_version : latest.mOlderVersions)
+        {
+            if(o_version == latest.mMeta.mMsgId) continue;  // skip self
+            auto oit = post_indices.find(o_version);
+            if(oit == post_indices.end()) continue;         // pruned / missing
+            
+            const RsPostedPost& older = posts[oit->second];
+            latest.mUpVotes   += older.mUpVotes;
+            latest.mDownVotes += older.mDownVotes;
+            latest.mComments  += older.mComments;
+
+            // [FIX] Propagate vote status from older versions to the latest version.
+            // Without this, an edit would reset the user's vote status to "unvoted",
+            // allowing them to vote again on the same logical thread.
+            if (older.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK) {
+                latest.mMeta.mMsgStatus |= (older.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK);
+            }
+        }
+    }
+    posts = std::move(mPosts);
+}
+
+
 bool p3Posted::getPostData(
         const uint32_t &token, std::vector<RsPostedPost> &msgs,
         std::vector<RsGxsComment> &cmts,
@@ -133,7 +286,6 @@ bool p3Posted::getPostData(
 				RsPostedPost msg = postItem->mPost;
 				msg.mMeta = postItem->meta;
 				postItem->toPostedPost(msg, true);
-				msg.calculateScores(now);
 
 				msgs.push_back(msg);
 				delete postItem;
@@ -188,7 +340,12 @@ bool p3Posted::getPostData(
 			}
 		}
 	}
-
+       // Aggregate version chains and their stats before calculating scores
+       sortPosts(msgs, cmts, vots);
+ 
+       // Now calculate scores on the retained (latest) versions with aggregated stats
+       for(auto& msg : msgs)
+               msg.calculateScores(now);
 	return true;
 }
 
@@ -261,37 +418,43 @@ bool p3Posted::getPostData(
  *
  */
 
-bool RsPostedPost::calculateScores(rstime_t ref_time)
-{
-	/* so we want to calculate all the scores for this Post. */
+ bool RsPostedPost::calculateScores(rstime_t ref_time)
+ {
+    /* so we want to calculate all the scores for this Post. */
+    PostStats stats;
+    extractPostCache(mMeta.mServiceString, stats);
+    
+    mUpVotes   = stats.up_votes;
+    mDownVotes = stats.down_votes;
+    mComments  = stats.comments;
+    
+    mHaveVoted = (mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK);
+    
+    // [FIX] Populate specific vote direction flags for UI accuracy
+    mIsUpVoted   = (mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_UP);
+    mIsDownVoted = (mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_DOWN);
 
-	PostStats stats;
-	extractPostCache(mMeta.mServiceString, stats);
+    rstime_t age_secs = ref_time - mMeta.mPublishTs;
+ 
 
-	mUpVotes = stats.up_votes;
-	mDownVotes = stats.down_votes;
-	mComments = stats.comments;
-	mHaveVoted = (mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK);
-
-	rstime_t age_secs = ref_time - mMeta.mPublishTs;
-#define POSTED_AGESHIFT (2.0)
-#define POSTED_AGEFACTOR (3600.0)
-
-	mTopScore = ((int) mUpVotes - (int) mDownVotes);
-	if (mTopScore > 0)
-	{
-		// score drops with time.
-		mHotScore =  mTopScore / pow(POSTED_AGESHIFT + age_secs / POSTED_AGEFACTOR, 1.5);
-	}
-	else
-	{
-		// gets more negative with time.
-		mHotScore =  mTopScore * pow(POSTED_AGESHIFT + age_secs / POSTED_AGEFACTOR, 1.5);
-	}
-	mNewScore = -age_secs;
-
-	return true;
-}
+ #define POSTED_AGESHIFT (2.0)
+ #define POSTED_AGEFACTOR (3600.0)
+    mTopScore = ((int) mUpVotes - (int) mDownVotes);
+    
+    if (mTopScore > 0)
+    {
+        // score drops with time.
+        mHotScore =  mTopScore / pow(POSTED_AGESHIFT + age_secs / POSTED_AGEFACTOR, 1.5);
+    }
+    else
+    {
+        // gets more negative with time.
+        mHotScore =  mTopScore * pow(POSTED_AGESHIFT + age_secs / POSTED_AGEFACTOR, 1.5);
+    }
+    
+    mNewScore = -age_secs;
+    return true;
+ }
 
 /********************************************************************************************/
 /********************************************************************************************/
@@ -791,55 +954,102 @@ bool p3Posted::setCommentReadStatus(const RsGxsGrpMsgIdPair &msgId, bool read)
     return true;
 }
 
-bool p3Posted::createPostV2(const RsGxsGroupId& boardId,
-                            const std::string& title,
-                            const RsUrl& link,
-                            const std::string& notes,
-                            const RsGxsId& authorId,
-                            const RsGxsImage& image,
-                            RsGxsMessageId& postId,
-                            std::string& error_message)
+bool p3Posted::createPostV2(
+        const RsGxsGroupId & boardId,
+        const std::string & title,
+        const std::string & link,
+        const std::string & notes,
+        const RsGxsId & authorId,
+        const RsGxsImage & image,
+        const RsGxsMessageId & origPostId,
+        RsGxsMessageId & postId,
+        std::string & error_message )
 {
-    // check boardId
-
-    std::vector<RsPostedGroup> groupsInfo;
-
-    if(!getBoardsInfo( { boardId }, groupsInfo))
+    constexpr auto fname = __PRETTY_FUNCTION__;
+    const auto failure = [&](const std::string & err)
     {
-        error_message = "Board with Id " + boardId.toStdString() + " does not exist.";
-        RsErr() << error_message;
+        error_message = err;
+        RsErr() << fname << "  " << err << std::endl;
         return false;
+    };
+
+    // ---- 1. Verify the board exists and we can publish to it ----
+    std::vector<RsPostedGroup> boardsInfo;
+    if( !getBoardsInfo(std::list<RsGxsGroupId>({boardId}), boardsInfo)
+            || boardsInfo.empty() )
+        return failure("Board with Id " + boardId.toStdString()
+                       + " does not exist.");
+    if( !(boardsInfo[0].mMeta.mSubscribeFlags & GXS_SERV::GROUP_SUBSCRIBE_PUBLISH) )
+        return failure("You cannot post to board with Id "
+                       + boardId.toStdString() + ": missing publish rights!");
+
+    // ---- 2. If editing, resolve the root of the version chain ----
+    RsGxsMessageId top_level_parent;   // left null on purpose for a fresh post
+    if(!origPostId.isNull())
+    {
+        // [FIX] Optimization: Use getMsgMeta instead of getBoardContent to avoid
+        // deserializing the full payload (images, files) just to read metadata.
+        uint32_t meta_token;
+        RsTokReqOptions opts;
+        opts.mReqType = GXS_REQUEST_TYPE_MSG_META;
+        GxsMsgReq msgIds;
+        msgIds[boardId] = {origPostId};
+        
+        if (!requestMsgInfo(meta_token, opts, msgIds) || 
+            waitToken(meta_token) != RsTokenService::COMPLETE)
+            return failure("Failed to retrieve original post metadata");
+
+        GxsMsgMetaMap metaMap;
+        if (!RsGenExchange::getMsgMeta(meta_token, metaMap))
+            return failure("Failed to parse original post metadata");
+
+        auto& metas = metaMap[boardId];
+        if (metas.empty()) 
+            return failure("Original post not found");
+
+        const RsMsgMetaData& origMeta = metas.front();
+        
+        // ---- Security check: only the original author can edit ----
+        if(origMeta.mAuthorId != authorId)
+            return failure("Editor identity and creator doesn't match "
+                           + authorId.toStdString() + " != "
+                           + origMeta.mAuthorId.toStdString());
+
+        // ---- Flatten the version tree ----
+        top_level_parent = origMeta.mOrigMsgId;
+        if(top_level_parent.isNull())
+            top_level_parent = origPostId;
     }
 
-    // check author
-
-    if(!rsIdentity->isOwnId(authorId))
-    {
-        error_message = "Attempt to create a board post with an author that is not a own ID: " + authorId.toStdString() ;
-        RsErr() << error_message;
-        return false;
-    }
-
+    // ---- 3. Build and publish the new (possibly-edited) post ----
     RsPostedPost post;
-    post.mMeta.mGroupId = boardId;
-    post.mLink = link.toString();
-    post.mImage = image;
+    post.mMeta.mGroupId    = boardId;
+    post.mMeta.mOrigMsgId  = top_level_parent;   // null for new, root id for edit
+    post.mMeta.mMsgName    = title;
+    post.mMeta.mAuthorId   = authorId;
+    post.mMeta.mParentId.clear(); // Important: prevents createMessageSignatures() treating it as a comment
+    post.mLink  = link;
     post.mNotes = notes;
-    post.mMeta.mAuthorId = authorId;
-    post.mMeta.mMsgName = title;
+    post.mImage = image;
 
-    // check size
+    uint32_t token;
+    if( !createPost(token, post)
+            || waitToken(token) != RsTokenService::COMPLETE )
+        return failure("GXS operation failed");
 
-    RsGenericSerializer::SerializeContext ctx;
-    post.serial_process(RsGenericSerializer::SIZE_ESTIMATE,ctx);
-
-    if(ctx.mSize > 200000) {
-        error_message = "Maximum size of 200000 bytes exceeded for board post.";
-        RsErr() << error_message;
-        return false;
+    if( !RsGenExchange::getPublishedMsgMeta(token, post.mMeta) )
+    {
+        // [FIX] Error handling: The post WAS successfully published to the network, 
+        // but we failed to retrieve its generated metadata/ID. Returning false here 
+        // would cause the caller to assume failure and potentially retry, creating 
+        // duplicate posts. We return true to prevent duplicates, leaving postId null.
+        error_message = "Post created but failed to retrieve ID";
+        RsErr() << fname << " " << error_message << std::endl;
+        return true; 
     }
-
-    return createPost(post,postId);
+    
+    postId = post.mMeta.mMsgId;
+    return true;
 }
 
 bool p3Posted::createCommentV2(
