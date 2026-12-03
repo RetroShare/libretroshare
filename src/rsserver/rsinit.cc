@@ -810,6 +810,9 @@ void RsInit::SetHiddenLocation(const std::string& hiddenaddress, uint16_t port, 
 RsFiles *rsFiles = NULL;
 RsTurtle *rsTurtle = NULL ;
 RsReputations *rsReputations = NULL ;
+
+#include "retroshare/rsgxscalendar.h"
+RsGxsCalendar* rsGxsCalendar = nullptr;
 #ifdef ENABLE_GROUTER
 RsGRouter *rsGRouter = NULL ;
 #endif
