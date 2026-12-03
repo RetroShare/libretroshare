@@ -24,8 +24,6 @@
 #include "retroshare/rsgxscircles.h"
 #include "util/rsdebug.h"
 
-RsGxsCalendar* rsGxsCalendar = nullptr;
-
 p3GxsCalendar::p3GxsCalendar(RsGeneralDataService* gds, RsNetworkExchangeService* nes, RsGixs* gixs) :
 	RsGenExchange(gds, nes, new RsGxsCalendarSerialiser(), static_cast<uint16_t>(RsServiceType::CALENDAR), gixs, calendarAuthenPolicy()),
 	RsGxsCalendar(static_cast<RsGxsIface&>(*this)), GxsTokenQueue(this)
@@ -177,11 +175,55 @@ bool p3GxsCalendar::publishCalendarIcs(
         std::string& errorMessage
         )
 {
+	return publishCalendarMsg(
+	            calendarId, RsGxsMessageId(), icsData, authorId,
+	            msgId, errorMessage );
+}
+
+bool p3GxsCalendar::updateCalendarIcs(
+        const RsGxsGroupId& calendarId,
+        const RsGxsMessageId& origMsgId,
+        const std::string& icsData,
+        const RsGxsId& authorId,
+        RsGxsMessageId& msgId,
+        std::string& errorMessage
+        )
+{
+	if(origMsgId.isNull())
+	{
+		errorMessage = "origMsgId must be the id of an existing event.";
+		return false;
+	}
+
+	return publishCalendarMsg(
+	            calendarId, origMsgId, icsData, authorId, msgId, errorMessage );
+}
+
+bool p3GxsCalendar::publishCalendarMsg(
+        const RsGxsGroupId& calendarId,
+        const RsGxsMessageId& origMsgId,
+        const std::string& icsData,
+        const RsGxsId& authorId,
+        RsGxsMessageId& msgId,
+        std::string& errorMessage )
+{
+	if(calendarId.isNull())
+	{
+		errorMessage = "calendarId cannot be null.";
+		return false;
+	}
+
+	if(icsData.empty())
+	{
+		errorMessage = "icsData cannot be empty.";
+		return false;
+	}
+
 	RsGxsCalendarMessage msg;
 	msg.mMeta.mGroupId = calendarId;
 	msg.mMeta.mAuthorId = authorId;
 	msg.mMeta.mParentId.clear();
-	msg.mMeta.mOrigMsgId.clear();
+	msg.mMeta.mOrigMsgId = origMsgId;
 	msg.mIcsData = icsData;
 
 	RsGxsCalendarMessageItem* msgItem = new RsGxsCalendarMessageItem();
@@ -215,6 +257,45 @@ bool p3GxsCalendar::getCalendarsSummaries(std::list<RsGroupMetaData>& calendars)
 	if( !requestGroupInfo(token, opts) || waitToken(token) != RsTokenService::COMPLETE )
 		return false;
 	return getGroupSummary(token, calendars);
+}
+
+bool p3GxsCalendar::getCalendarsInfo(
+        const std::list<RsGxsGroupId>& calendarIds,
+        std::vector<RsGxsCalendarGroup>& calendarsInfo )
+{
+	uint32_t token;
+	RsTokReqOptions opts;
+	opts.mReqType = GXS_REQUEST_TYPE_GROUP_DATA;
+
+	if(calendarIds.empty())
+	{
+		if( !requestGroupInfo(token, opts) ||
+		        waitToken(token) != RsTokenService::COMPLETE )
+			return false;
+	}
+	else
+	{
+		if( !requestGroupInfo(token, opts, calendarIds) ||
+		        waitToken(token) != RsTokenService::COMPLETE )
+			return false;
+	}
+
+	std::vector<RsGxsGrpItem*> grpData;
+	if(!RsGenExchange::getGroupData(token, grpData))
+		return false;
+
+	for(auto* item : grpData)
+	{
+		auto* grpItem = dynamic_cast<RsGxsCalendarGroupItem*>(item);
+		if(grpItem)
+		{
+			RsGxsCalendarGroup group;
+			grpItem->toCalendarGroup(group);
+			calendarsInfo.push_back(group);
+		}
+		delete item;
+	}
+	return true;
 }
 
 bool p3GxsCalendar::getCalendarContent(
@@ -256,6 +337,55 @@ bool p3GxsCalendar::getCalendarContent(
 	return true;
 }
 
+bool p3GxsCalendar::getCalendarMsgMetaData(
+        const RsGxsGroupId& calendarId,
+        std::vector<RsMsgMetaData>& msgMetas )
+{
+	uint32_t token;
+	RsTokReqOptions opts;
+	opts.mReqType = GXS_REQUEST_TYPE_MSG_META;
+
+	if( !requestMsgInfo(token, opts, std::list<RsGxsGroupId>({calendarId})) ||
+	        waitToken(token) != RsTokenService::COMPLETE )
+		return false;
+
+	GxsMsgMetaMap metaMap;
+	if(!RsGenExchange::getMsgMeta(token, metaMap))
+		return false;
+
+	for(auto& pair : metaMap)
+		msgMetas.insert(msgMetas.end(), pair.second.begin(), pair.second.end());
+
+	return true;
+}
+
+bool p3GxsCalendar::markCalendarEventRead(
+        const RsGxsGrpMsgIdPair& msgId, bool read )
+{
+	const uint32_t mask = GXS_SERV::GXS_MSG_STATUS_GUI_NEW |
+	        GXS_SERV::GXS_MSG_STATUS_GUI_UNREAD;
+	const uint32_t status = read ? 0 : GXS_SERV::GXS_MSG_STATUS_GUI_UNREAD;
+
+	uint32_t token;
+	setMsgStatusFlags(token, msgId, status, mask);
+
+	if(waitToken(token) != RsTokenService::COMPLETE)
+		return false;
+
+	if(rsEvents)
+	{
+		RsEventType calendarEventType =
+		        (RsEventType)rsEvents->getDynamicEventType("GXS_CALENDAR");
+		auto ev = std::make_shared<RsGxsCalendarEvent>(calendarEventType);
+		ev->mCalendarEventCode = RsCalendarEventCode::READ_STATUS_CHANGED;
+		ev->mCalendarGroupId = msgId.first;
+		ev->mCalendarMsgId = msgId.second;
+		rsEvents->postEvent(ev);
+	}
+
+	return true;
+}
+
 bool p3GxsCalendar::service_checkIfGroupIsStillUsed(const RsGxsGrpMetaData& meta)
 {
 	return static_cast<bool>(meta.mSubscribeFlags & GXS_SERV::GROUP_SUBSCRIBE_SUBSCRIBED);
@@ -263,6 +393,13 @@ bool p3GxsCalendar::service_checkIfGroupIsStillUsed(const RsGxsGrpMetaData& meta
 
 void p3GxsCalendar::notifyChanges(std::vector<RsGxsNotify*>& changes)
 {
+	// We own the notifications: make sure they are always freed
+	struct ChangesDeleter
+	{
+		std::vector<RsGxsNotify*>& mChanges;
+		~ChangesDeleter() { for(auto* c : mChanges) delete c; mChanges.clear(); }
+	} changesDeleter{changes};
+
 	if (!rsEvents) return;
 	RsEventType calendarEventType = (RsEventType)rsEvents->getDynamicEventType("GXS_CALENDAR");
 

@@ -76,12 +76,32 @@ public:
 	        std::string& errorMessage = RS_DEFAULT_STORAGE_PARAM(std::string)
 	        ) override;
 
+	virtual bool updateCalendarIcs(
+	        const RsGxsGroupId& calendarId,
+	        const RsGxsMessageId& origMsgId,
+	        const std::string& icsData,
+	        const RsGxsId& authorId = RsGxsId(),
+	        RsGxsMessageId& msgId = RS_DEFAULT_STORAGE_PARAM(RsGxsMessageId),
+	        std::string& errorMessage = RS_DEFAULT_STORAGE_PARAM(std::string)
+	        ) override;
+
 	virtual bool getCalendarsSummaries(std::list<RsGroupMetaData>& calendars) override;
+
+	virtual bool getCalendarsInfo(
+	        const std::list<RsGxsGroupId>& calendarIds,
+	        std::vector<RsGxsCalendarGroup>& calendarsInfo ) override;
 
 	virtual bool getCalendarContent(
 	        const RsGxsGroupId& calendarId,
 	        std::vector<RsGxsCalendarMessage>& messages
 	        ) override;
+
+	virtual bool getCalendarMsgMetaData(
+	        const RsGxsGroupId& calendarId,
+	        std::vector<RsMsgMetaData>& msgMetas ) override;
+
+	virtual bool markCalendarEventRead(
+	        const RsGxsGrpMsgIdPair& msgId, bool read ) override;
 
 protected:
 	// RsGenExchange virtual overrides
@@ -96,4 +116,8 @@ protected:
 
 private:
 	static uint32_t calendarAuthenPolicy();
+	bool publishCalendarMsg(
+	        const RsGxsGroupId& calendarId, const RsGxsMessageId& origMsgId,
+	        const std::string& icsData, const RsGxsId& authorId,
+	        RsGxsMessageId& msgId, std::string& errorMessage );
 };
