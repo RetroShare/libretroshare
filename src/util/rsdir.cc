@@ -828,6 +828,38 @@ bool RsDirUtil::renameFile(const std::string& from, const std::string& to)
 	return true ;
 }
 
+bool RsDirUtil::syncFileToDisk(const std::string& file)
+{
+#ifdef WINDOWS_SYS
+	std::wstring f;
+	librs::util::ConvertUtf8ToUtf16(file, f);
+
+	HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE,
+	                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+	                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (h == INVALID_HANDLE_VALUE)
+		return false;
+
+	bool ok = FlushFileBuffers(h);
+	CloseHandle(h);
+	return ok;
+#else
+	int fd = open(file.c_str(), O_RDONLY);
+	if (fd < 0)
+		return false;
+
+	bool ok;
+#ifdef F_FULLFSYNC
+	// macOS: fsync() leaves the data in the drive's own cache
+	ok = fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0;
+#else
+	ok = fsync(fd) == 0;
+#endif
+	close(fd);
+	return ok;
+#endif
+}
+
 #ifdef UNUSED_CODE
 // not used
 bool RsDirUtil::createBackup (const std::string& sFilename, unsigned int nCount)
