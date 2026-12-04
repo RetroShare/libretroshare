@@ -377,6 +377,14 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const RsGxsTunnelId& tunnel_id
 				peer_from = it2->second.to_gxs_id ;
 				is_client_side = (it2->second.direction == RsTurtleGenericDataItem::DIRECTION_SERVER);
 			}
+
+            // The contact was there when the item was decrypted, but the mutex was released since: a close from another
+            // thread may have erased it.
+            if(it2 == _gxs_tunnel_contacts.end())
+            {
+                std::cerr << "(WW) GxsTunnel: data item for tunnel " << tunnel_id << ", which was closed meanwhile. Dropping it." << std::endl;
+                return ;
+            }
             
             // Check if the item has already been received. This is necessary because we actually re-send items until an ACK is received. If the ACK gets lost (connection interrupted) the
             // item may be received twice. This is conservative and ensure that no item is lost nor received twice.
