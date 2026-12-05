@@ -26,7 +26,6 @@ cmake_minimum_required(VERSION 3.14...4.4)
 
 include(FetchContent)
 find_package(Git REQUIRED)
-find_package(Patch REQUIRED)
 
 # use the most recent commit that provides set_signal_handler
 # TODO: update RS to use get_io_context
@@ -44,9 +43,8 @@ FetchContent_Declare(restbed
 	GIT_REPOSITORY "https://github.com/Corvusoft/restbed.git"
 	GIT_TAG ${FETCH_restbed_GIT_TAG}
 	GIT_PROGRESS TRUE
-	PATCH_COMMAND ${GIT_EXECUTABLE} reset --hard
-	COMMAND ${Patch_EXECUTABLE} -tNp1 -i
-		"${CMAKE_CURRENT_LIST_DIR}/restbed.patch"
+	PATCH_COMMAND ${GIT_EXECUTABLE} am --no-gpg-sign
+		${CMAKE_CURRENT_LIST_DIR}/restbed.patch
 )
 FetchContent_MakeAvailable(restbed)
 set(restbed_FOUND TRUE)
