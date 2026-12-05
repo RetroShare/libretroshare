@@ -26,7 +26,6 @@ cmake_minimum_required(VERSION 3.14...4.4)
 
 include(FetchContent)
 find_package(Git REQUIRED)
-find_package(Patch REQUIRED)
 
 set(FETCH_restbed_GIT_TAG "" CACHE STRING
 	"git tag to use for fetching restbed"
@@ -48,9 +47,11 @@ FetchContent_Declare(restbed
 	GIT_REPOSITORY "https://github.com/Corvusoft/restbed.git"
 	GIT_TAG ${FETCH_restbed_GIT_TAG}
 	GIT_PROGRESS TRUE
-	PATCH_COMMAND ${GIT_EXECUTABLE} reset --hard
-	COMMAND ${Patch_EXECUTABLE} -tNp1 -i
-		"${CMAKE_CURRENT_LIST_DIR}/restbed.patch"
+	PATCH_COMMAND ${GIT_EXECUTABLE}
+		-c user.name=retroshare-patch
+		-c user.email=retroshare-patch
+		-c commit.gpgSign=false
+		am ${CMAKE_CURRENT_LIST_DIR}/restbed.patch
 )
 FetchContent_MakeAvailable(restbed)
 set(restbed_FOUND TRUE)

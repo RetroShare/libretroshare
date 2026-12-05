@@ -1,3 +1,13 @@
+From d5dc4e9aed45cb3b3e8f550d5dd838a5b7e14844 Mon Sep 17 00:00:00 2001
+From: David Bears <dbear4q@gmail.com>
+Date: Sat, 5 Dec 2026 12:22:55 -0500
+Subject: [PATCH] fix CMake files
+
+---
+ CMakeLists.txt       | 4 ----
+ cmake/Findasio.cmake | 4 ++--
+ 2 files changed, 2 insertions(+), 6 deletions(-)
+
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 29ff0b4..35066a8 100644
 --- a/CMakeLists.txt
@@ -30,3 +40,6 @@ index 42f4095..e7b0469 100644
 -    message( FATAL_ERROR "Failed to locate ASIO dependency." )
 +    message( WARNING "Failed to locate ASIO dependency." )
  endif ( )
+-- 
+2.56.1
+
