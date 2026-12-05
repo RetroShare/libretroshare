@@ -28,13 +28,10 @@ find_package(Git REQUIRED)
 find_package(Patch REQUIRED)
 include(EnvironmentModification)
 
-set(FETCH_sam3_GIT_TAG "" CACHE STRING
+set(FETCH_sam3_GIT_TAG origin/master CACHE STRING
 	"git tag to use for fetching sam3"
 )
 mark_as_advanced(FETCH_sam3_GIT_TAG)
-if(NOT FETCH_sam3_GIT_TAG)
-	set(FETCH_sam3_GIT_TAG origin/master)
-endif()
 
 set(sam3_external_SOURCE_DIR "sam3_external-prefix/src/sam3_external")
 set(sam3_external_BINARY_DIR ${sam3_external_SOURCE_DIR})

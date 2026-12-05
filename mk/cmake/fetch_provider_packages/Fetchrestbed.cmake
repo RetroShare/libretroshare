@@ -28,17 +28,13 @@ include(FetchContent)
 find_package(Git REQUIRED)
 find_package(Patch REQUIRED)
 
-set(FETCH_restbed_GIT_TAG "" CACHE STRING
+# use the most recent commit that provides set_signal_handler
+# TODO: update RS to use get_io_context
+set(FETCH_restbed_GIT_TAG 6001a322809b5005b8bcccdf593fdda6f0173691
+	CACHE STRING
 	"git tag to use for fetching restbed"
 )
 mark_as_advanced(FETCH_restbed_GIT_TAG)
-if(NOT FETCH_restbed_GIT_TAG)
-	# use the most recent commit that provides set_signal_handler
-	# TODO: update RS to use get_io_context
-	set(FETCH_restbed_GIT_TAG
-		6001a322809b5005b8bcccdf593fdda6f0173691
-	)
-endif()
 
 set(BUILD_TESTS OFF CACHE BOOL "build restbed tests")
 set(BUILD_SSL OFF CACHE BOOL "enable restbed SSL support")

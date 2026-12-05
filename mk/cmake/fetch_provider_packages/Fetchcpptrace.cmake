@@ -24,13 +24,10 @@
 # 3.14: FetchContent_MakeAvailable()
 cmake_minimum_required(VERSION 3.14...4.4)
 
-set(FETCH_cpptrace_GIT_TAG "" CACHE STRING
+set(FETCH_cpptrace_GIT_TAG origin/main CACHE STRING
 	"git tag to use for fetching cpptrace"
 )
 mark_as_advanced(FETCH_cpptrace_GIT_TAG)
-if(NOT FETCH_cpptrace_GIT_TAG)
-	set(FETCH_cpptrace_GIT_TAG origin/main)
-endif()
 
 include(FetchContent)
 FetchContent_Declare(cpptrace

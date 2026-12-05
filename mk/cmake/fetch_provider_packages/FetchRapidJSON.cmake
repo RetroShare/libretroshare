@@ -24,13 +24,10 @@
 # 3.14: FetchContent_MakeAvailable()
 cmake_minimum_required(VERSION 3.14...4.4)
 
-set(FETCH_RapidJSON_GIT_TAG "" CACHE STRING
+set(FETCH_RapidJSON_GIT_TAG origin/master CACHE STRING
 	"git tag to use for fetching RapidJSON"
 )
 mark_as_advanced(FETCH_RapidJSON_GIT_TAG)
-if(NOT FETCH_RapidJSON_GIT_TAG)
-	set(FETCH_RapidJSON_GIT_TAG origin/master)
-endif()
 
 set(RAPIDJSON_BUILD_EXAMPLES OFF CACHE BOOL "Build rapidjson examples.")
 set(RAPIDJSON_BUILD_TESTS OFF CACHE BOOL

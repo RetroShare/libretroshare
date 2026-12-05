@@ -26,13 +26,10 @@ cmake_minimum_required(VERSION 3.14...4.4)
 
 include(FetchContent)
 
-set(FETCH_rnp_GIT_TAG "" CACHE STRING
+set(FETCH_rnp_GIT_TAG origin/main CACHE STRING
 	"git tag to use for fetching rnp"
 )
 mark_as_advanced(FETCH_rnp_GIT_TAG)
-if(NOT FETCH_rnp_GIT_TAG)
-	set(FETCH_rnp_GIT_TAG origin/main)
-endif()
 
 FetchContent_Declare(rnp
 	GIT_REPOSITORY "https://github.com/rnpgp/rnp.git"
