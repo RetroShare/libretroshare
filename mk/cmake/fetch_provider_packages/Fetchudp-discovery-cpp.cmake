@@ -32,7 +32,8 @@ set(FETCH_udp-discovery-cpp_GIT_TAG "" CACHE STRING
 )
 mark_as_advanced(FETCH_udp-discovery-cpp_GIT_TAG)
 if(NOT FETCH_udp-discovery-cpp_GIT_TAG)
-	set(FETCH_udp-discovery-cpp_GIT_TAG origin/master)
+	# TODO: track origin/master; changes discovery protocol
+	set(FETCH_udp-discovery-cpp_GIT_TAG f3a3103a6c52e5707629e8d0a7e279a7758fe845)
 endif()
 
 set(BUILD_TEST FALSE)
