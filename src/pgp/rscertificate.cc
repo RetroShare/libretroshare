@@ -402,7 +402,7 @@ void RsCertificate::scan_ip(const std::string& ip_string, unsigned short port,un
 		unsigned char *buf2 = buf;
 		uint32_t s = 0;
 
-		try { s = PGPKeyParser::read_125Size(buf); }
+		try { s = PGPKeyParser::read_125Size(buf, bf.data() + size); }
 		catch (...)
 		{
 			err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
@@ -419,6 +419,18 @@ void RsCertificate::scan_ip(const std::string& ip_string, unsigned short port,un
 			return nullptr;
 		}
 
+		// The section payload is s bytes read from buf below (memcpy / string
+		// construction in the switch). total_s already accounts for the ptag and
+		// the size field and is <= size here, so size - total_s is the number of
+		// payload bytes actually present. Reject a section that claims more than
+		// that before any read, otherwise an oversized s reads past the decoded
+		// buffer (out-of-bounds read from a pasted certificate).
+		if(s > size - total_s)
+		{
+			err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+			return nullptr;
+		}
+
 		Dbg3() << __PRETTY_FUNCTION__ << " Read ptag: "
 		       << static_cast<uint32_t>(ptag)
 		       << ", size " << s << ", total_s = " << total_s
@@ -427,6 +439,11 @@ void RsCertificate::scan_ip(const std::string& ip_string, unsigned short port,un
 		switch(ptag)
 		{
 		case CERTIFICATE_PTAG_VERSION_SECTION:
+			if(s < 1)	// reads one byte below; s may be 0 at the buffer end
+			{
+				err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+				return nullptr;
+			}
 			certificate_version = buf[0];
 			break;
 		case CERTIFICATE_PTAG_PGP_SECTION:
@@ -649,7 +666,7 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
         unsigned char *buf2 = buf;
         uint32_t s = 0;
 
-        try { s = PGPKeyParser::read_125Size(buf); }
+        try { s = PGPKeyParser::read_125Size(buf, bf.data() + size); }
         catch (...)
         {
             err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
@@ -664,6 +681,16 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
             return false;
         }
 
+        // total_s accounts for the ptag and size field and is <= size here, so
+        // size - total_s is the payload bytes actually present. Reject a section
+        // that claims more before any field below reads from buf (out-of-bounds
+        // read from a pasted short invite / scanned QR).
+        if(s > size - total_s)
+        {
+            err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+            return false;
+        }
+
         Dbg3() << __PRETTY_FUNCTION__ << " Read ptag: "
                << static_cast<uint32_t>(ptag)
                << ", size " << s << ", total_s = " << total_s
@@ -672,6 +699,11 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
         switch(ptag)
         {
         case RsShortInviteFieldType::SSL_ID:
+            if(s < RsPeerId::SIZE_IN_BYTES)
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_INVALID_LOCATION_ID;
+                return false;
+            }
             details.id = RsPeerId::fromBufferUnsafe(buf) ;
             break;
 
@@ -680,6 +712,11 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
             break;
 
         case RsShortInviteFieldType::PGP_FINGERPRINT:
+            if(s < RsPgpFingerprint::SIZE_IN_BYTES)
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+                return false;
+            }
             details.fpr = RsPgpFingerprint::fromBufferUnsafe(buf);
             details.gpg_id = PGPHandler::pgpIdFromFingerprint(details.fpr);
             break;
@@ -692,12 +729,22 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
             break;
 
         case RsShortInviteFieldType::DNS_LOCATOR:
+            if(s < 2)	// 2 bytes port, then s-2 bytes of name (s-2 underflows if s<2)
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+                return false;
+            }
             details.extPort = (((int)buf[0]) << 8) + buf[1];
             details.dyndns = std::string((char*)&buf[2],s-2);
             break;
 
         case RsShortInviteFieldType::LOC4_LOCATOR:
         {
+            if(s < 6)	// 4 bytes IPv4 + 2 bytes port
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_INVALID_LOCAL_IP;
+                return false;
+            }
             uint32_t t4Addr = (((uint32_t)buf[0]) << 24)+(((uint32_t)buf[1])<<16)+(((uint32_t)buf[2])<<8) + (uint32_t)buf[3];
             sockaddr_in tLocalAddr;
             tLocalAddr.sin_addr.s_addr = t4Addr;
@@ -709,6 +756,11 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
 
         case RsShortInviteFieldType::EXT4_LOCATOR:
         {
+            if(s < 6)	// 4 bytes IPv4 + 2 bytes port
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_INVALID_EXTERNAL_IP;
+                return false;
+            }
             uint32_t t4Addr = (((uint32_t)buf[0]) << 24)+(((uint32_t)buf[1])<<16)+(((uint32_t)buf[2])<<8) + (uint32_t)buf[3];
             sockaddr_in tExtAddr;
             tExtAddr.sin_addr.s_addr = t4Addr;
@@ -719,6 +771,11 @@ bool RsCertificate::decodeRadix64ShortInvite(const std::string& rsInvite, RsPeer
             break;
 
         case RsShortInviteFieldType::HIDDEN_LOCATOR:
+            if(s < 6)	// 4 bytes type + 2 bytes port, then s-6 bytes of address
+            {
+                err_code = CERTIFICATE_PARSING_ERROR_SIZE_ERROR;
+                return false;
+            }
             details.hiddenType = (((uint32_t)buf[0]) << 24)+(((uint32_t)buf[1])<<16)+(((uint32_t)buf[2])<<8) + (uint32_t)buf[3];
             details.hiddenNodePort = (((uint32_t)buf[4]) << 8)+ (uint32_t)buf[5];
             details.isHiddenNode = true;
