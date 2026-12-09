@@ -48,7 +48,10 @@ public:
 
 			for (buffer_pos = 0; buffer_pos < buffer.length(); buffer_pos++)
 			{
-				c = buffer[buffer_pos];
+				/* read as unsigned: a signed char with a byte >= 0x80 would be
+				 * negative and index before asctobin()'s 256-entry table below
+				 * (out-of-bounds read on non-ASCII input). */
+				c = (unsigned char)buffer[buffer_pos];
 
 again:
 				if (c == '\n' || c == ' ' || c == '\r' || c == '\t')
