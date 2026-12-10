@@ -96,12 +96,13 @@ virtual void receiveHelperChanges(std::vector<RsGxsNotify*>& changes)
 
     bool createPostV2(const RsGxsGroupId& boardId,
                       const std::string& title,
-                      const RsUrl& link,
+                      const std::string& link,
                       const std::string& notes,
-                      const RsGxsId& authorId,
-                      const RsGxsImage& image,
-                      RsGxsMessageId& postId,
-                      std::string& error_message) override;
+                      const RsGxsId&        authorId     = RsGxsId(),
+                      const RsGxsImage&     image        = RsGxsImage(),
+                      const RsGxsMessageId& origPostId   = RsGxsMessageId(),
+                      RsGxsMessageId&       postId       = RS_DEFAULT_STORAGE_PARAM(RsGxsMessageId),
+                      std::string&          error_message= RS_DEFAULT_STORAGE_PARAM(std::string)) override;
 
     bool voteForPost(const RsGxsGroupId& boardId,
                      const RsGxsMessageId& postMsgId,
@@ -200,6 +201,10 @@ protected:
         return p3PostBase::notifyChanges(changes);
     }
 
+protected:
+    void sortPosts(std::vector<RsPostedPost>& posts,
+                   const std::vector<RsGxsComment>& comments,
+                   const std::vector<RsGxsVote>& votes) const;
 
 private:
     // private part of blocking API

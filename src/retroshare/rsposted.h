@@ -80,7 +80,11 @@ struct RsPostedPost: public RsSerializable, RsGxsGenericMsgData
 	double  mNewScore;
 
 	RsGxsImage mImage;
-
+       
+	std::set<RsGxsMessageId> mOlderVersions;
+       
+	bool    mIsUpVoted   = false;
+	bool    mIsDownVoted = false;
 	/// @see RsSerializable
 	virtual void serial_process( RsGenericSerializer::SerializeJob j,
 								 RsGenericSerializer::SerializeContext& ctx ) override
@@ -300,26 +304,27 @@ public:
     virtual bool createPost(const RsPostedPost& post,RsGxsMessageId& post_id) =0;
 
     /**
-     * @brief createPostV2. Create post. Blocking API
-     * @jsonapi{development}
-     * @param[in] boardId        Id of the board where to post
-     * @param[in] title          title of the post
-     * @param[in] link           link attached to the post. Should be a https/http link
-     * @param[in] notes          text attached to the post.
-     * @param[in] authorId       signing author. Should be our own ID.
-     * @param[in] image          optional post image.
-     * @param[out] postId        id of the post after it's been generated
-     * @param[out] error_message possible error message if the method returns false
-     * @return true if ok, false if an error occured (see error_message)
+     * @brief Creates a new post or edits an existing one on a board.^M
+     * @param[in]  boardId       The ID of the board to post to.^M
+     * @param[in]  title         The title of the post.^M
+     * @param[in]  link          The URL/link associated with the post.^M
+     * @param[in]  notes         The main text/body of the post.^M
+     * @param[in]  authorId      The GXS identity of the author.^M
+     * @param[in]  image         The thumbnail/image for the post.^M
+     * @param[in]  origPostId    The ID of the post being edited, or null for a new post.^M
+     * @param[out] postId        The ID of the newly created or edited post.^M
+     * @param[out] error_message Description of the error if the operation fails.^M
+     * @return true on success, false on failure (check error_message)
      */
     virtual bool createPostV2(const RsGxsGroupId& boardId,
                       const std::string& title,
-                      const RsUrl& link,
+                      const std::string& link,
                       const std::string& notes,
-                      const RsGxsId& authorId,
-                      const RsGxsImage& image,
-                      RsGxsMessageId& postId,
-                      std::string& error_message) =0;
+                      const RsGxsId&        authorId     = RsGxsId(),
+                      const RsGxsImage&     image        = RsGxsImage(),
+                      const RsGxsMessageId& origPostId   = RsGxsMessageId(),
+                      RsGxsMessageId&       postId       = RS_DEFAULT_STORAGE_PARAM(RsGxsMessageId),
+                      std::string&          error_message= RS_DEFAULT_STORAGE_PARAM(std::string)) = 0;
 
     /** @brief Add a comment on a post or on another comment. Blocking API.
      * @jsonapi{development}
