@@ -96,7 +96,7 @@ void PGPKeyManagement::removeSignatureSubPacketTag33(unsigned char *keydata,size
         uint8_t packet_tag;
         uint32_t packet_length;
 
-        PGPKeyParser::read_packetHeader(dataptr,packet_tag,packet_length) ;
+        PGPKeyParser::read_packetHeader(dataptr,keydata + len,packet_tag,packet_length) ;
 
         std::cerr << "Read packet type " << (int)packet_tag << " of size " << packet_length << std::endl;
             std::cerr << "Packet is : " << RsUtil::BinToHex(dataptr,packet_length) << std::endl;
@@ -178,14 +178,21 @@ void PGPKeyManagement::findLengthOfMinimalKey(const unsigned char *keydata,size_
 	bool own_signature=false ;
 	bool user_id=false ;
 
-	while(true) 
+	const unsigned char* data_end = keydata + len ;
+
+	while(true)
 	{
-		PGPKeyParser::read_packetHeader(data,packet_tag,packet_length) ;
+		PGPKeyParser::read_packetHeader(data,data_end,packet_tag,packet_length) ;
 #ifdef DEBUG_PGPUTIL
 		std::cerr << "Header:" << std::endl;
 		std::cerr << "  Packet tag: " << (int)packet_tag << std::endl;
 		std::cerr << "  Packet length: " << packet_length << std::endl;
 #endif
+
+		// the body must fit in what remains, otherwise 'data += packet_length'
+		// would run the pointer past the end of the buffer
+		if(packet_length > static_cast<uint32_t>(data_end - data))
+			break ;
 
 		data += packet_length ;
 
@@ -282,11 +289,12 @@ bool PGPKeyManagement::parsePGPPublicKey(const unsigned char *keydata, size_t ke
     std::cerr << "Total size: " << keylen << std::endl;
 #endif
     unsigned char *data = (unsigned char*)keydata;
+    const unsigned char* data_end = keydata + keylen;
 
     uint8_t packet_tag;
     uint32_t packet_length ;
 
-    PGPKeyParser::read_packetHeader(data,packet_tag,packet_length) ;
+    PGPKeyParser::read_packetHeader(data,data_end,packet_tag,packet_length) ;
 
 #ifdef DEBUG_PGPUTIL
     std::cerr << "Packet tag : " << (int)packet_tag << ", length=" << packet_length << std::endl;
@@ -310,11 +318,13 @@ bool PGPKeyManagement::parsePGPPublicKey(const unsigned char *keydata, size_t ke
 
     memcpy(info.fingerprint, hash.toByteArray(),hash.SIZE_IN_BYTES);
 
+    if(packet_length > static_cast<uint32_t>(data_end - data))
+        return false;
     data += packet_length;
 
     // Read user ID.
 
-    PGPKeyParser::read_packetHeader(data,packet_tag,packet_length) ;
+    PGPKeyParser::read_packetHeader(data,data_end,packet_tag,packet_length) ;
 
     if(packet_tag != PGPKeyParser::PGP_PACKET_TAG_USER_ID)
     {
@@ -332,6 +342,7 @@ bool PGPKeyManagement::parsePGPPublicKey(const unsigned char *keydata, size_t ke
 bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sign_len, PGPSignatureInfo& info)
 {
     unsigned char *data = (unsigned char *)signature ;
+    const unsigned char* data_end = signature + sign_len ;
 
 #ifdef DEBUG_PGPUTIL
     std::cerr << "Total size: " << len << std::endl;
@@ -340,7 +351,7 @@ bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sig
     uint8_t packet_tag;
     uint32_t packet_length ;
 
-    PGPKeyParser::read_packetHeader(data,packet_tag,packet_length) ;
+    PGPKeyParser::read_packetHeader(data,data_end,packet_tag,packet_length) ;
     
 #ifdef DEBUG_PGPUTIL
     std::cerr << "Packet tag : " << (int)packet_tag << ", length=" << packet_length << std::endl;
@@ -372,7 +383,7 @@ bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sig
    
     while(true) 
     {
-	    int subpacket_size = PGPKeyParser::read_125Size(data) ; // following RFC4880
+	    int subpacket_size = PGPKeyParser::read_125Size(data, data_end) ; // following RFC4880
 	    uint8_t subpacket_type = data[0] ; data+=1 ;
 
 #ifdef DEBUG_PGPUTIL
@@ -383,7 +394,7 @@ bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sig
 	    if(subpacket_type == PGPKeyParser::PGP_PACKET_TAG_ISSUER && subpacket_size == 9)
 	    {
 		    issuer_found = true ;
-		    info.issuer = PGPKeyParser::read_KeyID(data) ;
+		    info.issuer = PGPKeyParser::read_KeyID(data, data_end) ;
 
 #ifdef DEBUG_PGPUTIL
             RsDbg() << "Found issuer Packet in issuer subpacket 0x10: " << std::hex << info.issuer << std::dec << std::endl;
@@ -401,7 +412,7 @@ bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sig
             else
             {
                 data += 12;
-                info.issuer = PGPKeyParser::read_KeyID(data) ;
+                info.issuer = PGPKeyParser::read_KeyID(data, data_end) ;
                 issuer_found = true ;
 
 #ifdef DEBUG_PGPUTIL
@@ -423,8 +434,19 @@ bool PGPKeyManagement::parseSignature(const unsigned char *signature, size_t sig
     return issuer_found ;
 }
 
-uint64_t PGPKeyParser::read_KeyID(unsigned char *& data)
+// Throws if fewer than n bytes remain in [data, data_end). Used by the packet
+// readers below so a truncated, attacker-supplied packet can never read past
+// the end of the buffer.
+static inline void pgp_require(const unsigned char* data, const unsigned char* data_end, size_t n)
 {
+	if(data_end < data || static_cast<size_t>(data_end - data) < n)
+		throw std::runtime_error("GPG parsing error: truncated packet") ;
+}
+
+uint64_t PGPKeyParser::read_KeyID(unsigned char *& data, const unsigned char* data_end)
+{
+	pgp_require(data, data_end, 8) ;
+
 	uint64_t val = 0 ;
 
 	val |= uint64_t( *data ) << 56 ; ++data ;
@@ -464,14 +486,16 @@ uint32_t PGPKeyParser::write_125Size(unsigned char *data,uint32_t size)
 	return 5 ;
 }
 
-uint32_t PGPKeyParser::read_125Size(unsigned char *& data)
+uint32_t PGPKeyParser::read_125Size(unsigned char *& data, const unsigned char* data_end)
 {
+	pgp_require(data, data_end, 1) ;
 	uint8_t b1 = *data ;
 	++data ;
 
 	if (b1 < 192) //192 Size is coded with One Char. See RFC4880 https://tools.ietf.org/html/rfc4880#section-4.2.2.1
 		return b1 ;
 
+	pgp_require(data, data_end, 1) ;
 	uint8_t b2 = *data ;
 	++data ;
 
@@ -481,6 +505,7 @@ uint32_t PGPKeyParser::read_125Size(unsigned char *& data)
 	if(b1 != 0xFF)// Else Coded with 4 Chars but first == 0xFF
 		throw std::runtime_error("GPG parsing error") ;
 
+	pgp_require(data, data_end, 3) ;
 	uint8_t b3 = *data ; ++data ;
 	uint8_t b4 = *data ; ++data ;
 	uint8_t b5 = *data ; ++data ;
@@ -488,8 +513,9 @@ uint32_t PGPKeyParser::read_125Size(unsigned char *& data)
 	return (b2 << 24) | (b3 << 16) | (b4 << 8) | b5 ;
 }
 
-uint32_t PGPKeyParser::read_partialBodyLength(unsigned char *& data)
+uint32_t PGPKeyParser::read_partialBodyLength(unsigned char *& data, const unsigned char* data_end)
 {
+	pgp_require(data, data_end, 1) ;
 	uint8_t b1 =*data ;
 	++data ;
 
@@ -512,8 +538,9 @@ uint32_t PGPKeyParser::write_packetHeader(unsigned char *& data,uint8_t packet_t
     return 1 + written;
 }
 
-void PGPKeyParser::read_packetHeader(unsigned char *& data,uint8_t& packet_tag,uint32_t& packet_length)
+void PGPKeyParser::read_packetHeader(unsigned char *& data, const unsigned char* data_end, uint8_t& packet_tag,uint32_t& packet_length)
 {
+	pgp_require(data, data_end, 1) ;
 	uint8_t b1 = *data ;
 	++data ;
 
@@ -525,7 +552,7 @@ void PGPKeyParser::read_packetHeader(unsigned char *& data,uint8_t& packet_tag,u
 		std::cerr << "Packet is in new format" << std::endl;
 #endif
 		packet_tag = b1 & 0x3f ;
-		packet_length = read_125Size(data) ;
+		packet_length = read_125Size(data, data_end) ;
 	}
 	else
 	{
@@ -548,6 +575,7 @@ void PGPKeyParser::read_packetHeader(unsigned char *& data,uint8_t& packet_tag,u
 					  throw std::runtime_error("Unhandled length type!") ;
 		}
 
+		pgp_require(data, data_end, static_cast<size_t>(length_size)) ;
 		packet_length = 0 ;
 		for(int k=0;k<length_size;++k)
 		{

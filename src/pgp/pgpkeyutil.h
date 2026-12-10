@@ -147,11 +147,15 @@ class PGPKeyParser
         static const uint8_t PGP_PACKET_TAG_SUBPACKET_SIGNATURE_ISSUER_FINGERPRINT = 33;
 
 		// These functions read and move the data pointer to the next byte after the read section.
+		// data_end points one past the last readable byte; the readers never read
+		// at or beyond it and throw std::runtime_error on a truncated packet. The
+		// input is attacker-controlled (a pasted certificate / short invite), so
+		// these bounds are a memory-safety requirement.
 		//
-		static uint64_t read_KeyID(unsigned char *& data) ;
-		static uint32_t read_125Size(unsigned char *& data) ;
-		static uint32_t read_partialBodyLength(unsigned char *& data) ;
-        static void     read_packetHeader(unsigned char *&data, uint8_t& packet_tag, uint32_t& packet_length) ;
+		static uint64_t read_KeyID(unsigned char *& data, const unsigned char* data_end) ;
+		static uint32_t read_125Size(unsigned char *& data, const unsigned char* data_end) ;
+		static uint32_t read_partialBodyLength(unsigned char *& data, const unsigned char* data_end) ;
+        static void     read_packetHeader(unsigned char *&data, const unsigned char* data_end, uint8_t& packet_tag, uint32_t& packet_length) ;
 
 		// These functions write, and indicate how many bytes where written.
 		//
