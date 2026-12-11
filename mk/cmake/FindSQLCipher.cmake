@@ -26,25 +26,67 @@
 # 3.13: pkg_check_modules(GLOBAL)
 cmake_minimum_required(VERSION 3.13...4.4)
 
-# HANDLE_VERSION_RANGE needs 3.19, and nothing here passes a version range.
+if(SQLCipher_FOUND)
+	# If previously found through system introspection, *_FOUND=TRUE would confuse
+	# this script into thinking pkg_check_modules found something.
+	return()
+endif()
+
+find_package(PkgConfig)
+include(FindPackageHandleStandardArgs)
+
 unset(HANDLE_VERSION_RANGE)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
 	set(HANDLE_VERSION_RANGE HANDLE_VERSION_RANGE)
 endif()
 
-find_package(PkgConfig)
 if(PkgConfig_FOUND)
-  # GLOBAL so the ALIAS below is legal before 3.18.
-  pkg_check_modules(SQLCipher IMPORTED_TARGET GLOBAL sqlcipher)
+	# GLOBAL so the ALIAS below is legal before 3.18.
+	pkg_check_modules(SQLCipher IMPORTED_TARGET GLOBAL sqlcipher)
 endif()
 
-include(FindPackageHandleStandardArgs)
+if(SQLCipher_FOUND)
+	find_package_handle_standard_args(SQLCipher
+		REQUIRED_VARS SQLCipher_FOUND
+		VERSION_VAR SQLCipher_VERSION
+		${HANDLE_VERSION_RANGE}
+	)
+
+	if(SQLCipher_FOUND AND NOT TARGET SQLCipher::SQLCipher)
+		add_library(SQLCipher::SQLCipher ALIAS PkgConfig::SQLCipher)
+	endif()
+
+	return()
+endif()
+
+
+# fallback to system introspection
+
+find_library(SQLCipher_LIBRARY NAMES sqlcipher)
+find_path(SQLCipher_INCLUDE NAMES sqlcipher/sqlite3.h)
+
+if(SQLCipher_INCLUDE)
+	set(SQLCipher_INCLUDE ${SQLCipher_INCLUDE}/sqlcipher)
+
+	file(READ ${SQLCipher_INCLUDE}/sqlite3.h SQLCipher_sqlite3.h)
+	string(REGEX MATCH
+		"#define SQLITE_VERSION[ \t]+\"([^\"]*)\""
+		SQLCipher_version_line
+		"${SQLCipher_sqlite3.h}"
+	)
+	set(SQLCipher_VERSION ${CMAKE_MATCH_1})
+endif()
+
 find_package_handle_standard_args(SQLCipher
-  REQUIRED_VARS SQLCipher_FOUND
-  VERSION_VAR SQLCipher_VERSION
-  ${HANDLE_VERSION_RANGE}
+	REQUIRED_VARS SQLCipher_LIBRARY SQLCipher_INCLUDE
+	VERSION_VAR SQLCipher_VERSION
+	${HANDLE_VERSION_RANGE}
 )
 
 if(SQLCipher_FOUND AND NOT TARGET SQLCipher::SQLCipher)
-  add_library(SQLCipher::SQLCipher ALIAS PkgConfig::SQLCipher)
+	add_library(SQLCipher::SQLCipher UNKNOWN IMPORTED)
+	set_target_properties(SQLCipher::SQLCipher PROPERTIES
+		IMPORTED_LOCATION ${SQLCipher_LIBRARY}
+		INTERFACE_INCLUDE_DIRECTORIES ${SQLCipher_INCLUDE}
+	)
 endif()

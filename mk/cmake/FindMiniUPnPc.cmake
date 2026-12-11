@@ -28,6 +28,8 @@
 cmake_minimum_required(VERSION 3.13...4.4)
 
 if(MiniUPnPc_FOUND)
+	# If previously found through system introspection, *_FOUND=TRUE would confuse
+	# this script into thinking pkg_check_modules found something.
 	return()
 endif()
 
@@ -60,7 +62,7 @@ if(MiniUPnPc_FOUND)
 endif()
 
 
-# fall back to system introspection
+# fallback to system introspection
 
 find_library(MiniUPnPc_LIBRARY NAMES miniupnpc)
 find_path(MiniUPnPc_INCLUDE NAMES miniupnpc/miniupnpc.h)
