@@ -39,6 +39,7 @@
 const uint32_t RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION = 0x0400;
 const uint32_t RS_GXS_TUNNEL_FLAG_ACK_DISTANT_CONNECTION     = 0x0800;
 const uint32_t RS_GXS_TUNNEL_FLAG_KEEP_ALIVE                 = 0x1000;
+const uint32_t RS_GXS_TUNNEL_FLAG_CONNECTION_REFUSED         = 0x2000;
 
 const uint8_t RS_PKT_SUBTYPE_GXS_TUNNEL_DATA              = 0x01 ;
 const uint8_t RS_PKT_SUBTYPE_GXS_TUNNEL_DH_PUBLIC_KEY     = 0x02 ;
@@ -84,7 +85,7 @@ public:
 	virtual void serial_process(RsGenericSerializer::SerializeJob j,RsGenericSerializer::SerializeContext& ctx);
 
     uint64_t unique_item_counter;				// this allows to make the item unique
-    uint32_t flags;						// mainly NEEDS_HACK?
+    uint32_t flags;								// mainly NEEDS_HACK?
     uint32_t service_id ;
     uint32_t data_size ;					// encrypted data size
     unsigned char *data ;					// encrypted data

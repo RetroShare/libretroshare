@@ -36,10 +36,11 @@ public:
 
 
     enum class GxsTunnelStatus: uint8_t {
-        UNKNOWN          = 0x00,
-        TUNNEL_DN        = 0x01,
-        CAN_TALK         = 0x02,
-        REMOTELY_CLOSED  = 0x03
+        UNKNOWN            = 0x00,
+        TUNNEL_DN          = 0x01,
+        CAN_TALK           = 0x02,
+        REMOTELY_CLOSED    = 0x03,
+        CONNECTION_REFUSED = 0x04
     };
     
     class RsGxsTunnelClientService

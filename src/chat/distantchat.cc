@@ -192,7 +192,6 @@ void DistantChatService::notifyTunnelStatus( const RsGxsTunnelId& tunnel_id, RsG
     auto ev = std::make_shared<RsDistantChatEvent>();
     ev->mId = DistantChatPeerId(tunnel_id);
 
-#warning TODO: I had to comment out calls to notifyPeerStatusChanged, which anyway looked misplaced here. Probably a hack.
     switch(tunnel_status)
     {
     default:
@@ -210,6 +209,9 @@ void DistantChatService::notifyTunnelStatus( const RsGxsTunnelId& tunnel_id, RsG
         
     case RsGxsTunnelService::GxsTunnelStatus::REMOTELY_CLOSED:
                                         ev->mEventCode = RsDistantChatEventCode::TUNNEL_STATUS_REMOTELY_CLOSED;
+                                        break ;
+    case RsGxsTunnelService::GxsTunnelStatus::CONNECTION_REFUSED:
+                                        ev->mEventCode = RsDistantChatEventCode::TUNNEL_STATUS_CONNECTION_REFUSED;
                                         break ;
     }
 
