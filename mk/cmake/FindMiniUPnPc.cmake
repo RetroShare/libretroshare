@@ -27,12 +27,6 @@
 # 3.13: pkg_check_modules(GLOBAL)
 cmake_minimum_required(VERSION 3.13...4.4)
 
-if(MiniUPnPc_FOUND)
-	# If previously found through system introspection, *_FOUND=TRUE would confuse
-	# this script into thinking pkg_check_modules found something.
-	return()
-endif()
-
 # HANDLE_VERSION_RANGE needs 3.19, and nothing here passes a version range.
 unset(HANDLE_VERSION_RANGE)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
@@ -44,18 +38,18 @@ include(FindPackageHandleStandardArgs)
 
 if(PkgConfig_FOUND)
 	# GLOBAL so the ALIAS below is legal before 3.18.
-	pkg_check_modules(MiniUPnPc IMPORTED_TARGET GLOBAL miniupnpc)
+	pkg_check_modules(MiniUPnPc_PkgConfig IMPORTED_TARGET GLOBAL miniupnpc)
 endif()
 
-if(MiniUPnPc_FOUND)
+if(MiniUPnPc_PkgConfig_FOUND)
 	find_package_handle_standard_args(MiniUPnPc
-		REQUIRED_VARS MiniUPnPc_FOUND
-		VERSION_VAR MiniUPnPc_VERSION
+		REQUIRED_VARS MiniUPnPc_PkgConfig_FOUND
+		VERSION_VAR MiniUPnPc_PkgConfig_VERSION
 		${HANDLE_VERSION_RANGE}
 	)
 
 	if(MiniUPnPc_FOUND AND NOT TARGET miniupnpc::miniupnpc)
-		add_library(miniupnpc::miniupnpc ALIAS PkgConfig::MiniUPnPc)
+		add_library(miniupnpc::miniupnpc ALIAS PkgConfig::MiniUPnPc_PkgConfig)
 	endif()
 
 	return()

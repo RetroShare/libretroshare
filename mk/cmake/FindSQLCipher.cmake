@@ -26,12 +26,6 @@
 # 3.13: pkg_check_modules(GLOBAL)
 cmake_minimum_required(VERSION 3.13...4.4)
 
-if(SQLCipher_FOUND)
-	# If previously found through system introspection, *_FOUND=TRUE would confuse
-	# this script into thinking pkg_check_modules found something.
-	return()
-endif()
-
 find_package(PkgConfig)
 include(FindPackageHandleStandardArgs)
 
@@ -41,19 +35,19 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
 endif()
 
 if(PkgConfig_FOUND)
-	# GLOBAL so the ALIAS below is legal before 3.18.
-	pkg_check_modules(SQLCipher IMPORTED_TARGET GLOBAL sqlcipher)
+	# GLOBAL so the ALIAS below is legal before 3.18
+	pkg_check_modules(SQLCipher_PkgConfig IMPORTED_TARGET GLOBAL sqlcipher)
 endif()
 
-if(SQLCipher_FOUND)
+if(SQLCipher_PkgConfig_FOUND)
 	find_package_handle_standard_args(SQLCipher
-		REQUIRED_VARS SQLCipher_FOUND
-		VERSION_VAR SQLCipher_VERSION
+		REQUIRED_VARS SQLCipher_PkgConfig_FOUND
+		VERSION_VAR SQLCipher_PkgConfig_VERSION
 		${HANDLE_VERSION_RANGE}
 	)
 
 	if(SQLCipher_FOUND AND NOT TARGET SQLCipher::SQLCipher)
-		add_library(SQLCipher::SQLCipher ALIAS PkgConfig::SQLCipher)
+		add_library(SQLCipher::SQLCipher ALIAS PkgConfig::SQLCipher_PkgConfig)
 	endif()
 
 	return()
