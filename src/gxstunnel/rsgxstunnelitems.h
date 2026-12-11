@@ -96,7 +96,7 @@ public:
 class RsGxsTunnelStatusItem: public RsGxsTunnelItem
 {
     public:
-        RsGxsTunnelStatusItem() :RsGxsTunnelItem(RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS) , status(0) {}
+        RsGxsTunnelStatusItem() :RsGxsTunnelItem(RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS) , status(0),service_id(0) {}
         RsGxsTunnelStatusItem(void *data,uint32_t size) ; // deserialization
 
         virtual ~RsGxsTunnelStatusItem() {}
@@ -114,7 +114,7 @@ class RsGxsTunnelStatusItem: public RsGxsTunnelItem
 class RsGxsTunnelDataAckItem: public RsGxsTunnelItem
 {
 	public:
-		RsGxsTunnelDataAckItem() :RsGxsTunnelItem(RS_PKT_SUBTYPE_GXS_TUNNEL_DATA_ACK), unique_item_counter(0) {}
+        RsGxsTunnelDataAckItem() :RsGxsTunnelItem(RS_PKT_SUBTYPE_GXS_TUNNEL_DATA_ACK), unique_item_counter(0) {}
 		RsGxsTunnelDataAckItem(void *data,uint32_t size) ; // deserialization
 
 		virtual ~RsGxsTunnelDataAckItem() {}
