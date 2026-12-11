@@ -148,29 +148,17 @@ RNPPGPHandler::RNPPGPHandler(const std::string& pubring, const std::string& secr
 
     // Read public and secret keyrings from supplied files.
     //
-    if(pubring_exist)
+    if(pubring_exist || RsDirUtil::fileExists(pubring + ".bak"))
     {
-        RNP_INPUT_STRUCT(keyfile);
-
-        /* load public keyring */
-        if (rnp_input_from_path(&keyfile, pubring.c_str()) != RNP_SUCCESS)
-            throw std::runtime_error("RNPPGPHandler::RNPPGPHandler(): cannot read public keyring. File access error.") ;
-
-        if (rnp_import_keys(mRnpFfi, keyfile, RNP_LOAD_SAVE_PUBLIC_KEYS | RNP_LOAD_SAVE_PERMISSIVE,nullptr) != RNP_SUCCESS)
+        if(!locked_importKeyring(pubring, RNP_LOAD_SAVE_PUBLIC_KEYS))
             throw std::runtime_error("RNPPGPHandler::RNPPGPHandler(): cannot read public keyring. File access error.") ;
     }
     else
         RsInfo() << "  pubring file: " << pubring << " not found. Creating an empty one";
 
-    if(secring_exist)
+    if(secring_exist || RsDirUtil::fileExists(secring + ".bak"))
     {
-        RNP_INPUT_STRUCT(keyfile);
-
-        /* load public keyring */
-        if (rnp_input_from_path(&keyfile, secring.c_str()) != RNP_SUCCESS)
-            throw std::runtime_error("RNPPGPHandler::RNPPGPHandler(): cannot read secret keyring. File access error.") ;
-
-        if (rnp_import_keys(mRnpFfi, keyfile, RNP_LOAD_SAVE_SECRET_KEYS | RNP_LOAD_SAVE_PERMISSIVE,nullptr) != RNP_SUCCESS)
+        if(!locked_importKeyring(secring, RNP_LOAD_SAVE_SECRET_KEYS))
             throw std::runtime_error("RNPPGPHandler::RNPPGPHandler(): cannot read secret keyring. File access error.") ;
     }
     else
@@ -568,7 +556,7 @@ bool RNPPGPHandler::GeneratePGPCertificate(const std::string& name, const std::s
         initCertificateInfo(key);
         privateTrustCertificate(pgpId,PGPCertificateInfo::PGP_CERTIFICATE_TRUST_ULTIMATE) ;
 
-        locked_writeKeyringToDisk(true,_secring_path);
+        locked_saveKeyring(true);
     }
     syncDatabase();
 
@@ -1071,7 +1059,7 @@ bool RNPPGPHandler::importKeyPairData(rnp_input_t input)
     // sync the keyring.
 
     _pubring_changed = true;
-    locked_writeKeyringToDisk(true,_secring_path);
+    locked_saveKeyring(true);
 
     return true;
 }
@@ -1743,6 +1731,71 @@ bool OpenPGPSDKHandler::mergeKeySignatures(ops_keydata_t *dst,const ops_keydata_
 	return to_add.size() > 0 ;
 }
 #endif
+
+// Writes a keyring to a temporary file and puts it in place once it is on the
+// disk, the previous file kept as a backup.
+bool RNPPGPHandler::locked_saveKeyring(bool secret)
+{
+    const std::string& path(secret ? _secring_path : _pubring_path);
+    const std::string tmp_file = path + ".tmp";
+
+    if(!locked_writeKeyringToDisk(secret, tmp_file))
+        return false;
+
+    return replaceFileKeepingBackup(tmp_file, path);
+}
+
+// Imports a keyring file. One that cannot be read, or that gives no key
+// although it is not empty (zeros left by a hard stop of the machine), is
+// replaced by its backup when the backup can be read.
+bool RNPPGPHandler::locked_importKeyring(const std::string& path, uint32_t flags)
+{
+    if(locked_importKeyringFile(path, flags))
+        return true;
+
+    const std::string bak = path + ".bak";
+
+    if(!RsDirUtil::fileExists(bak) || !locked_importKeyringFile(bak, flags))
+        return false;
+
+    RsWarn() << "RNP-PGPHandler: keyring " << path << " unreadable, its backup was loaded";
+
+    if(!restoreFromBackup(path))
+        RsErr() << "RNP-PGPHandler: could not copy " << bak << " over " << path;
+
+    return true;
+}
+
+bool RNPPGPHandler::locked_importKeyringFile(const std::string& path, uint32_t flags)
+{
+    uint64_t size = 0;
+
+    if(!RsDirUtil::checkFile(path, size))
+        return false;
+
+    const bool secret = flags & RNP_LOAD_SAVE_SECRET_KEYS;
+    auto count = [this, secret]()
+    {
+        size_t n = 0;
+        if(secret)
+            rnp_get_secret_key_count(mRnpFfi, &n);
+        else
+            rnp_get_public_key_count(mRnpFfi, &n);
+        return n;
+    };
+    const size_t before = count();
+
+    RNP_INPUT_STRUCT(keyfile);
+
+    if(rnp_input_from_path(&keyfile, path.c_str()) != RNP_SUCCESS)
+        return false;
+
+    if(rnp_import_keys(mRnpFfi, keyfile, flags | RNP_LOAD_SAVE_PERMISSIVE, nullptr) != RNP_SUCCESS)
+        return false;
+
+    // a file that is not empty must give keys
+    return size == 0 || count() > before;
+}
 
 bool RNPPGPHandler::locked_writeKeyringToDisk(bool secret, const std::string& keyring_file)
 {
