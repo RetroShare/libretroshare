@@ -42,9 +42,11 @@ if(PkgConfig_FOUND)
 endif()
 
 if(MiniUPnPc_PkgConfig_FOUND)
+	set(MiniUPnPc_VERSION ${MiniUPnPc_PkgConfig_VERSION})
+
 	find_package_handle_standard_args(MiniUPnPc
 		REQUIRED_VARS MiniUPnPc_PkgConfig_FOUND
-		VERSION_VAR MiniUPnPc_PkgConfig_VERSION
+		VERSION_VAR MiniUPnPc_VERSION
 		${HANDLE_VERSION_RANGE}
 	)
 
