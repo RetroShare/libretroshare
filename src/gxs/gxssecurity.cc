@@ -847,12 +847,21 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
     int in_offset = 0, out_currOffset = 0;
     int size_net_ekl = sizeof(net_ekl);
 
+    if(inlen < (uint32_t)size_net_ekl)
+    {
+        std::cerr << "(EE) Encrypted block too short: " << inlen << " bytes. Giving up decryption." << std::endl;
+        free(ek);
+        EVP_CIPHER_CTX_free(ctx);
+        EVP_PKEY_free(privateKey);
+        return false;
+    }
+
     memcpy(&net_ekl, (unsigned char*)in, size_net_ekl);
     eklen = ntohl(net_ekl);
     in_offset += size_net_ekl;
 
-	// Conservative limits to detect weird errors due to corrupted encoding.
-	if(eklen < 0 || eklen > 512 || eklen+in_offset > (int)inlen)
+    // The key cannot be longer than the ek buffer, and the key and the IV must fit in the input.
+    if(eklen <= 0 || eklen > EVP_PKEY_size(privateKey) || (uint64_t)in_offset + (uint64_t)eklen + EVP_MAX_IV_LENGTH > inlen)
 	{
 		std::cerr << "Error while deserialising encryption key length: eklen = " << std::dec << eklen << ". Giving up decryption." << std::endl;
 		free(ek);
