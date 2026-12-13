@@ -703,9 +703,12 @@ bool AuthPGP::VerifySignBin(const void *data, uint32_t datalen, unsigned char *s
 
 int	AuthPGP::privateSignCertificate(const RsPgpId &id)
 {
-	RsStackMutex stack(gpgMtxData); /******* LOCKED ******/
-
+	// Without gpgMtxData: the PGP handler may ask for the passphrase and wait
+	// for the user, through a dialog on the GUI thread, which reads PGP
+	// details under that mutex meanwhile.
     int ret = mPgpHandler->privateSignCertificate(mOwnGpgId,id) ;
+
+	RsStackMutex stack(gpgMtxData); /******* LOCKED ******/
 	_force_sync_database = true ;
 	return ret ;
 }

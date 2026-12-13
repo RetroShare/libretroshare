@@ -287,47 +287,124 @@ void RNPPGPHandler::locked_timeStampKey(const RsPgpId& key_id)
     }
 }
 
-bool rnp_get_passphrase_cb(rnp_ffi_t        /* ffi */,
-                           void *           app_ctx,
-                           rnp_key_handle_t key,
-                           const char *     pgp_context,
-                           char             buf[],
-                           size_t           buf_len)
+// The pass provider of the RNP context for one operation that needs a secret
+// key, set under pgphandlerMtx for the time of that operation. It gives the
+// passphrase asked before the mutex was taken (getCheckedPassphrase()) and
+// never asks the user: asking can wait for a dialog on the GUI thread, which
+// can itself need the PGP handler meanwhile.
+class GivenPassphraseProvider
 {
-	bool prev_was_bad = false ;
-
-    RNP_BUFFER_STRUCT(key_id);
-    RNP_BUFFER_STRUCT(user_id);
-
-    rnp_key_get_keyid(key,&key_id);
-    rnp_key_get_primary_uid(key,&user_id);
-
-    RsDbg() << "GetPassphrase callback called: keyid = " << key_id << ", context = \"" << pgp_context << "\"" << " userid=\"" << user_id << "\"";
-
-    std::string passwd;
-
-    static_cast<RNPPGPHandler*>(app_ctx)->locked_timeStampKey(RsPgpId(key_id));
-
-    std::string uid_hint ;
-
-    uid_hint += user_id;
-    uid_hint += " (" + RsPgpId(key_id).toStdString()+")" ;
-
-    bool cancelled = false ;
-    passwd = PGPHandler::passphraseCallback()(NULL,"",uid_hint.c_str(),NULL,prev_was_bad,&cancelled) ;
-
-    if(cancelled)
-        return false;
-
-    if(passwd.length() >= buf_len)
+public:
+    GivenPassphraseProvider(rnp_ffi_t ffi, RNPPGPHandler *handler, const std::string& passwd)
+        : mFfi(ffi), mHandler(handler), mPasswd(passwd)
     {
-        RsErr() << "Passwd is too long (" << passwd.length() << " chars). Passwd buffer should be larger (only " << buf_len << ")." ;
+        rnp_ffi_set_pass_provider(mFfi, &GivenPassphraseProvider::provide, this);
+    }
+
+    ~GivenPassphraseProvider()
+    {
+        rnp_ffi_set_pass_provider(mFfi, &GivenPassphraseProvider::none, nullptr);
+    }
+
+    GivenPassphraseProvider(const GivenPassphraseProvider&) = delete;
+    GivenPassphraseProvider& operator=(const GivenPassphraseProvider&) = delete;
+
+private:
+    static bool provide(rnp_ffi_t /* ffi */, void *app_ctx, rnp_key_handle_t key,
+                        const char *pgp_context, char buf[], size_t buf_len)
+    {
+        const GivenPassphraseProvider *self = static_cast<const GivenPassphraseProvider*>(app_ctx);
+
+        RNP_BUFFER_STRUCT(key_id);
+        rnp_key_get_keyid(key,&key_id);
+
+        RsDbg() << "GetPassphrase callback called: keyid = " << (key_id ? key_id : "") << ", context = \"" << (pgp_context ? pgp_context : "") << "\"";
+
+        if(key_id)
+            self->mHandler->locked_timeStampKey(RsPgpId(key_id));
+
+        if(self->mPasswd.length() >= buf_len)
+        {
+            RsErr() << "Passwd is too long (" << self->mPasswd.length() << " chars). Passwd buffer should be larger (only " << buf_len << ")." ;
+            return false;
+        }
+        memcpy(buf,self->mPasswd.c_str(),self->mPasswd.length());
+        buf[self->mPasswd.length()] = 0;
+
+        return true;
+    }
+
+    // between two operations: no passphrase
+    static bool none(rnp_ffi_t, void *, rnp_key_handle_t, const char *, char [], size_t)
+    {
         return false;
     }
-    memcpy(buf,passwd.c_str(),passwd.length());
-    buf[passwd.length()] = 0;
 
-    return true;
+    rnp_ffi_t mFfi;
+    RNPPGPHandler *mHandler;
+    const std::string& mPasswd;
+};
+
+bool RNPPGPHandler::getCheckedPassphrase(const RsPgpId& id, std::string& passwd)
+{
+    passwd.clear();
+    std::string uid_hint;
+
+    {
+        RS_STACK_MUTEX(pgphandlerMtx);
+
+        RNP_KEY_HANDLE_STRUCT(key);
+        bool have_secret = false;
+
+        if(rnp_locate_key(mRnpFfi, "keyid", id.toStdString().c_str(), &key) != RNP_SUCCESS || !key
+                || rnp_key_have_secret(key, &have_secret) != RNP_SUCCESS || !have_secret)
+        {
+            RsErr() << "No secret key " << id.toStdString() << ": passphrase not asked";
+            return false;
+        }
+
+        bool is_protected = true;
+        if(rnp_key_is_protected(key, &is_protected) == RNP_SUCCESS && !is_protected)
+            return true;
+
+        RNP_BUFFER_STRUCT(user_id);
+        if(rnp_key_get_primary_uid(key, &user_id) == RNP_SUCCESS && user_id)
+            uid_hint = user_id;
+        uid_hint += " (" + id.toStdString() + ")";
+    }
+
+    for(int attempt = 0; attempt < 3; ++attempt)
+    {
+        // Without pgphandlerMtx: the callback can wait for the user.
+        bool cancelled = false;
+        passwd = PGPHandler::passphraseCallback()(NULL,"",uid_hint.c_str(),NULL,attempt > 0,&cancelled) ;
+
+        if(cancelled)
+        {
+            passwd.clear();
+            return false;
+        }
+
+        RS_STACK_MUTEX(pgphandlerMtx);
+
+        RNP_KEY_HANDLE_STRUCT(key);
+        if(rnp_locate_key(mRnpFfi, "keyid", id.toStdString().c_str(), &key) != RNP_SUCCESS || !key)
+        {
+            passwd.clear();
+            return false;
+        }
+
+        if(rnp_key_unlock(key, passwd.c_str()) == RNP_SUCCESS)
+        {
+            rnp_key_lock(key);
+            return true;
+        }
+
+        RsWarn() << "Wrong passphrase for key " << id.toStdString() << ", attempt " << attempt + 1 << " of 3";
+    }
+
+    passwd.clear();
+    return false;
 }
 
 void RNPPGPHandler::initCertificateInfo(const rnp_key_handle_t& key_handle)
@@ -1400,10 +1477,14 @@ bool RNPPGPHandler::encryptDataBin(const RsPgpId& key_id,const void *data, const
 
 bool RNPPGPHandler::decryptDataBin(const RsPgpId& key_id,const void *encrypted_data, const uint32_t encrypted_len, unsigned char *data, unsigned int *data_len)
 {
+    std::string passwd;
+    if(!getCheckedPassphrase(key_id, passwd))
+        return false;
+
     RsStackMutex mtx(pgphandlerMtx) ;				// lock access to PGP memory structures.
 
     /* set the password provider */
-    rnp_ffi_set_pass_provider(mRnpFfi, rnp_get_passphrase_cb, this);
+    GivenPassphraseProvider provider(mRnpFfi, this, passwd);
 
     /* create file input and memory output objects for the encrypted message and decrypted messages */
 
@@ -1442,12 +1523,16 @@ bool RNPPGPHandler::decryptDataBin(const RsPgpId& key_id,const void *encrypted_d
     }
 }
 
-bool RNPPGPHandler::decryptTextFromFile(const RsPgpId&,std::string& text,const std::string& inputfile)
+bool RNPPGPHandler::decryptTextFromFile(const RsPgpId& key_id,std::string& text,const std::string& inputfile)
 {
+    std::string passwd;
+    if(!getCheckedPassphrase(key_id, passwd))
+        return false;
+
     RsStackMutex mtx(pgphandlerMtx) ;				// lock access to PGP memory structures.
 
     /* set the password provider */
-    rnp_ffi_set_pass_provider(mRnpFfi, rnp_get_passphrase_cb, this);
+    GivenPassphraseProvider provider(mRnpFfi, this, passwd);
 
     /* create file input and memory output objects for the encrypted message and decrypted
      * message */
@@ -1487,11 +1572,15 @@ bool RNPPGPHandler::SignDataBin(const RsPgpId& id,const void *data, const uint32
                                 unsigned char *sign, unsigned int *signlen,
                                 bool /* use_raw_signature */, std::string /* reason = "" */)
 {
+    std::string passwd;
+    if(!getCheckedPassphrase(id, passwd))
+        return false;
+
     RS_STACK_MUTEX(pgphandlerMtx);
 
     try
     {
-        rnp_ffi_set_pass_provider(mRnpFfi, rnp_get_passphrase_cb, this);
+        GivenPassphraseProvider provider(mRnpFfi, this, passwd);
 
         RNP_INPUT_STRUCT(data_input);
         RNP_OUTPUT_STRUCT(signature_output);
@@ -1566,6 +1655,10 @@ bool RNPPGPHandler::SignDataBin(const RsPgpId& id,const void *data, const uint32
 
 bool RNPPGPHandler::privateSignCertificate(const RsPgpId& ownId,const RsPgpId& id_of_key_to_sign)
 {
+	std::string passwd;
+	if(!getCheckedPassphrase(ownId, passwd))
+		return false;
+
 	RsStackMutex mtx(pgphandlerMtx) ;				// lock access to PGP memory structures.
 
     try
@@ -1575,7 +1668,7 @@ bool RNPPGPHandler::privateSignCertificate(const RsPgpId& ownId,const RsPgpId& i
         RNP_UID_HANDLE_STRUCT(signed_key_uid);
         RNP_SIGNATURE_HANDLE_STRUCT(signature_handle);
 
-        rnp_ffi_set_pass_provider(mRnpFfi, rnp_get_passphrase_cb, this);
+        GivenPassphraseProvider provider(mRnpFfi, this, passwd);
 
         if(rnp_locate_key(mRnpFfi,"keyid",id_of_key_to_sign.toStdString().c_str(),&signed_key) != RNP_SUCCESS)
             throw std::runtime_error("Key not found: "+id_of_key_to_sign.toStdString());
