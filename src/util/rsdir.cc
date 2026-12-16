@@ -324,7 +324,19 @@ bool RsDirUtil::moveFile(const std::string& source,const std::string& dest)
 
 	if(!checkDirectory(dest_dir))
 	{
-		if(!std::filesystem::create_directories(dest_dir))
+		// std::filesystem::create_directories() throws when it cannot create the directory, e.g. when a file has its
+		// name: uncaught here, it ended the program from the thread that completes a download.
+		bool created = false;
+		try
+		{
+			created = std::filesystem::create_directories(dest_dir);
+		}
+		catch(const std::exception& e)
+		{
+			RsErr() << __PRETTY_FUNCTION__ << " " << e.what() << std::endl;
+		}
+
+		if(!created)
 		{
 			RsErr() << __PRETTY_FUNCTION__ << " failure creating directory: "
 			        << dest_dir << std::endl;
