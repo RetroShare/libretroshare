@@ -576,12 +576,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         // initialized by the tunnels (since they may come both ways) but only when requesting or closing a tunnel.
 
         if(item->serviceId() != 0 && !is_client_side)
-        {
             pinfo.remote_services.insert(item->serviceId()) ;
-#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "  New remote side service recorded: " << item->serviceId() << std::endl;
-#endif
-        }
     }
 
     // We have 3 things to do:
@@ -744,7 +739,7 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
         case RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION:
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "  Marking tunnel as remotely closed for tunnel id " << tunnel_id << std::endl;
+            std::cerr << "  Received tunnel-remotely-closed item for tunnel id " << tunnel_id << " service " << (int)cs->service_id << std::endl;
 #endif
             if(cs->service_id)
             {
@@ -752,7 +747,10 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
                 pinfo.remote_services.erase(cs->service_id);
             }
             else													// backward compatibility for when items contain no service id.
+            {
+                std::cerr << "(WW) received distant closing information with no service ID (backward compat). Notifying all remote services." << std::endl;
                 service_ids_to_look_for.insert(pinfo.remote_services.begin(),pinfo.remote_services.end());
+            }
 
             notification = GxsTunnelStatus::REMOTELY_CLOSED ;
 
@@ -768,7 +766,7 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
         case RS_GXS_TUNNEL_FLAG_CONNECTION_REFUSED:
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "Received connection refused from the distant peer!" << std::endl;
+            std::cerr << "Received connection refused from the distant peer! tunnel id = " << tunnel_id << " service = " << (int)cs->service_id << std::endl;
 #endif
             if(cs->service_id)
             {
@@ -776,7 +774,10 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
                 pinfo.local_services.erase(cs->service_id);
             }
             else													// backward compatibility for when items contain no service id.
+            {
+                std::cerr << "(WW) received connection refused with no service ID (backward compat). Notifying all local services." << std::endl;
                 service_ids_to_look_for.insert(pinfo.local_services.begin(),pinfo.local_services.end());
+            }
 
             notification = GxsTunnelStatus::CONNECTION_REFUSED ;
         }
@@ -1919,6 +1920,9 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
     // 	  if a message arrives.
 
     TurtleFileHash hash ;
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
+    std::cerr << "(EE) asked to close tunnel " << tunnel_id << " for service " << (void*)service_id << std::endl;
+#endif
 
     {
 	    RsStackMutex stack(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -1926,7 +1930,7 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 
         if(tunnel_it == _gxs_tunnel_contacts.end())
 	    {
-            std::cerr << "(EE) Cannot close tunnel connection. No connection openned for tunnel id " << tunnel_id << std::endl;
+            std::cerr << "  (EE) Cannot close tunnel connection. No connection openned for tunnel id " << tunnel_id << std::endl;
 
 		    // We cannot stop tunnels, since their peer id is lost. Anyway, they'll die of starving.
 
@@ -1939,11 +1943,38 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 
         if(pinfo.local_services.find(service_id) == pinfo.local_services.end())
 	    {
-            std::cerr << "(EE) service id not currently using that tunnel as a client. Not an error, but unexpected." << std::endl;
+            std::cerr << "  (EE) service id not currently using that tunnel as a client. Not an error, but unexpected." << std::endl;
 		    return false;
 	    }
 
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
+        std::cerr << "  sending tunnel REMOTE closing item. " << std::endl;
+#endif
+
+        if(!pinfo.virtual_peer_ids.empty())
+        {
+            RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
+
+            cs->status = RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION;
+            cs->service_id = service_id;
+            cs->PeerId(*pinfo.virtual_peer_ids.begin());
+
+            locked_sendEncryptedVPIDData(*pinfo.virtual_peer_ids.begin(),cs);
+        }
+
+
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
+        std::cerr << "  removing service " << (void*)service_id << " from local services." << std::endl;
+#endif
         pinfo.local_services.erase(service_id);
+
+        if(pinfo.local_services.empty())
+        {
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
+            std::cerr << "  no more local services. Asking turtle to stop digging tunnels." << std::endl;
+#endif
+            mTurtle->stopMonitoringTunnels(hash);
+        }
     }
 
     return true ;
