@@ -28,85 +28,91 @@
 //		- tunnel health: tunnels are kept alive using special items, re-openned when necessary, etc.
 //		- transport: items are ACK-ed and re-sent if never received
 //		- encryption: items are all encrypted and authenticated using PFS(DH)+HMAC(sha1)+AES(128)
-//	* each tunnel is associated to a specific GXS id on both sides. Consequently, services that request tunnels from different IDs to a 
-//		server for the same GXS id need to be handled correctly.
+//	* each tunnel is associated to a specific pair of GxsIds on both sides.
 //	* client services must register to the secured tunnel service if they want to use it.
 //	* multiple services can use the same tunnel. Items contain a service Id that is obtained when registering to the secured tunnel service.
 //
 // GUI
 //	* the GUI should show for each tunnel:
 //		- starting and ending GXS ids
-//		- tunnel status (DH ok, closed from distant peer, locally closed, etc)
+//		- tunnel status (can talk, closed from distant peer, locally closed, etc)
 //		- amount of data that is transferred in the tunnel
 //		- number of pending items (and total size)
 //		- number ACKed items both ways.
 //
-//	  We can use an additional tab "Authenticated tunnels" in the statistics->turtle window for that purpose.
+//	  We use an additional tab "Authenticated tunnels" in the statistics->turtle window for that purpose.
 //
-// Interaction with services:
+// There are two layers:
+//    - GxsTunnel layer  : a GxsTunnelId designate a tunnel between one pair of GxsIds, and can be used by multiple services
+//    - Turtle VPID layer: multiple turtle tunnels can be used, each with its own encryption key, only the best one is kepts for sending data
 //
-//	Services request tunnels from a given GXS id and to a given GXS id. When ready, they get a handle (type = RsGxsTunnelId)
+//    Generally speaking we try to separate the two layers as much as possible, but this is not always possible, especially in order to
+//    keep backward compatibility.
 //
-//	Services send data in the tunnel using the virtual peer id
+// GxsTunnel layer:
+//
+//   Interaction with services:
+//
+//    * Services request tunnels from/to given GxsIds. When ready, they get a handle (type = RsGxsTunnelId)
+//	  * Services send data in the tunnel using the tunnel Id.
 //
 //      Data is send to a service ID (could be any existing service ID). The endpoint of the tunnel must register each service, in order to
-//	allow the data to be transmitted/sent from/to that service. Otherwise an error is issued.
+//	    allow the data to be transmitted/sent from/to that service. Otherwise an error is issued and the data is dropped.
 //
-// Encryption
-//	* the whole tunnel traffic is encrypted using AES-128 with random IV
-//	* a random key is established using DH key exchange for each connection (establishment of a new virtual peer)
-//	* encrypted items are authenticated with HMAC(sha1). 
-//	* DH public keys are the only chunks of data that travel un-encrypted along the tunnel. They are 
+// Virtual Peer Id layer.
+//
+//   Traffic management
+//      * each GxsTunnel may have multiple turtle virtual peer ids, all going to the same destination
+//      * because tunnels may be aksed both ways, the VPIDs can be both ways as well
+//      * a tunnel management pass updateTunnels() takes care of
+//          - checking which vpid is the best for each tunnel to use
+//          - sending keep-alive packets to the VPIDs
+//          - closing dead server-side tunnels that are unused
+//          - asking new tunnels for client-side tunnels that have no VPIDs
+//
+//   Encryption
+//	    * for each VPID a random key is established using a signed DH key exchange for each connection (establishment of a new virtual peer)
+//		* each VPID encrypts its own traffic using AES-128 and random IV
+//	    * encrypted items are authenticated with HMAC(sha1).
+//	    * DH public keys are the only chunks of data that travel un-encrypted along the tunnel. They are
 //        signed to avoid any MITM interactions. No time-stamp is used in DH exchange since a replay attack would not work.
 //
-// Algorithms
+//   Turtle Hash requests
 //
-//	* we need two layers: the turtle layer, and the GXS id layer.
-//		- for each pair of GXS ids talking, a single turtle tunnel is used
-//		- that tunnel can be shared by multiple services using it.
-//		- services are responsoble for asking tunnels and also droppping them when unused.
-//		- at the turtle layer, the tunnel will be effectively closed only when no service uses it.
-//	* IDs
-//		TurtleVirtualPeerId:	
-//			- Used by tunnel service for each turtle tunnel
-//			- one virtual peer ID per GXS tunnel
-//
-//		GxsTunnelId:		
-//			- one GxsTunnelId per couple of GXS ids. But we also need to allow multiple services to use the tunnel.
-//			
-//	* at the turtle layer:
-//		- accept virtual peers from turtle tunnel service. The hash for that VP only depends on the server GXS id at server side, which is our
+//		* The hash for that VP only depends on the server GXS id at server side, which is our
 //			own ID at server side, and destination ID at client side. What happens if two different clients request to talk to the same GXS id? (same hash)
 //			They should use different virtual peers, so it should be ok. 
 //
 //                 Turtle hash:   [ 0 ---------------15 16---19 ]
 //                                      Destination      Random
 //
-//		    We Use 16 bytes to target the exact destination of the hash. The source part is just 4 arbitrary bytes that need to be different for all source
+//		    We use 16 bytes to target the exact destination of the hash. The source part is just 4 arbitrary bytes that need to be different for all source
 //                 IDs that come from the same peer, which is quite likely to be sufficient. The real source of the tunnel will make itself known when sending the 
 //                 DH key.
-//
-//	* at the GXS layer
-//		- we should be able to have as many tunnels as they are different couples of GXS ids to interact. That means the tunnel should be determined
-//		 by a mix between our own GXS id and the GXS id we're talking to. That is what the TunnelVirtualPeer is.
 //
 //      
 //	RequestTunnel(source_own_id,destination_id)                                                                                  -
 //                            |                                                                                                  |
-//                            +---------------------------> p3Turtle::monitorTunnels(  hash(destination_id)   )                  |
+//                            +---------------------------> p3Turtle::monitorTunnels(  [destination_id | 4 random bytes]  )      |
 //                                                                            |                                                  |
-//                                                                   [Turtle async work] -------------------+                    |   Turtle layer: one virtual peer id
+//                                                                   [Turtle async work] -------------------+                    | Turtle layer: multiple virtual peer id
 //                                                                            |                             |                    |
 //      handleTunnelRequest() <-----------------------------------------------+                             |                    |
 //                |                                                                                         |                    |
-//                +---------------- keep record in _gxs_tunnel_virtual_peer_id, initiate DH exchange        |                    -
+//                +---------------- keep record in _gxs_tunnel_virtual_peer_id, initiate DH exchange        |                    |
 //                                                                                                          |                    |
 //      handleDHPublicKey()   <-----------------------------------------------------------------------------+                    |
 //                |                                                                                                              |
-//                +---------------- update _gxs_tunnel_contacts[ tunnel_hash = hash(own_id, destination_id) ]                    |   GxsTunnelId level
+//                +---------------- compute the encryption key for that virtual peer                                             |
 //                |                                                                                                              |
-//                +---------------- notify client service that Peer(destination_id, tunnel_hash) is ready to talk to             |
+//                +---------------- once DH exchange is done, the two peers are known => each VPID has a unique Gxs tunnel id.   |
 //                                                                                                                               -
+//              tick()                                                                                                           |
+//                |                                                                                                              |
+//                +---------------- updateTunnels()                     # check stunnel health, avaiable VPIDs, etc.             | GxsTunnelId level: one active virtual peer id, one tunnel id
+//                                      |                                                                                        |
+//                                      +--------- notifyClientService  # notify dead tunnels, tunnels with new state            |
+//                                                                                                                               |
 
 #include <turtle/turtleclientservice.h>
 #include <retroshare/rsgxstunnel.h>
@@ -139,60 +145,63 @@ public:
     
     virtual int tick() override;
     virtual RsServiceInfo getServiceInfo() override;
-    
+
+    enum class GxsTunnelVirtualPeerIdStatus: uint8_t {
+        DH_TODO  = 0x00,
+        DH_HALF  = 0x01,
+        DH_DONE  = 0x02,
+    };
+
 private:
     void flush() ;
-    virtual void handleIncomingItem(const RsGxsTunnelId &tunnel_id, RsGxsTunnelItem *) ;
+    virtual void handleIncomingItem(const TurtleVirtualPeerId &virtual_peer_id, RsGxsTunnelItem *) ;
     
     class GxsTunnelPeerInfo
     {
     public:
         GxsTunnelPeerInfo()
-            : last_contact(0), last_keep_alive_sent(0), status(0), direction(0)
-            , total_sent(0), total_received(0)
-  #ifndef V07_NON_BACKWARD_COMPATIBLE_CHANGE_004
-            , accepts_fast_turtle_items(false)
-            , already_probed_for_fast_items(false)
-  #endif
+            : last_contact(0), last_keep_alive_sent(0),last_tunnel_campain(0), status(GxsTunnelStatus::UNKNOWN), total_sent(0), total_received(0)
         {
-            memset(aes_key, 0, GXS_TUNNEL_AES_KEY_SIZE);
         }
 
         rstime_t last_contact ; 		// used to keep track of working connexion
         rstime_t last_keep_alive_sent ;	// last time we sent a keep alive packet.
+        rstime_t last_tunnel_campain ;	// last time we asked turtle for new tunnels
 
-        unsigned char aes_key[GXS_TUNNEL_AES_KEY_SIZE] ;
-
-        uint32_t status ;                                     // info: do we have a tunnel ?
-        RsPeerId virtual_peer_id;                             // given by the turtle router. Identifies the tunnel.
+        GxsTunnelStatus status ;                              // info: do we have a working VPID ?
+        std::set<RsPeerId> virtual_peer_ids;                  // available turtle virtual peer ids for that tunnel. We always use the smallest one.
         RsGxsId to_gxs_id;                                    // gxs id we're talking to
         RsGxsId own_gxs_id ;                                  // gxs id we're using to talk.
-        RsTurtleGenericTunnelItem::Direction direction ;      // specifiec wether we are client(managing the tunnel) or server.
         TurtleFileHash hash ;                                 // hash that is last used. This is necessary for handling tunnel establishment
-        std::set<uint32_t> client_services ;                  // services that used this tunnel
+        std::set<uint32_t> local_services;                    // services for which the tunnel was requested locally
+        std::set<uint32_t> remote_services;					  // services for which we're acting as server (meaning requested remotely)
         std::map<uint64_t,rstime_t> received_data_prints ;    // list of recently received messages, to avoid duplicates. Kept for 20 mins at most.
         uint32_t total_sent ;                                 // total data sent to this peer
         uint32_t total_received ;                             // total data received by this peer
-#ifndef V07_NON_BACKWARD_COMPATIBLE_CHANGE_004
-        bool accepts_fast_turtle_items;                       // does the tunnel accept RsTurtleGenericFastDataItem type?
-        bool already_probed_for_fast_items;                   // has the tunnel been probed already? If not, a fast item will be sent
-#endif
     };
 
     class GxsTunnelDHInfo
     {
     public:
-        GxsTunnelDHInfo() : dh(0), direction(0), status(0), last_dh_restart(0), dropped_packets(0) {}
+        GxsTunnelDHInfo() : dh(0), direction(0), status(GxsTunnelVirtualPeerIdStatus::DH_TODO), last_dh_restart(0), last_data_TS(0), dropped_packets(0)
+        {}
 
         DH *dh ;
-        RsGxsId gxs_id ;
+        RsGxsId to_gxs_id ;			// normally the tunnel_id should be enough, but when acting as server, the id is only known after the DH exchange.
         RsGxsId own_gxs_id ;
-        RsGxsTunnelId tunnel_id ; // this is a proxy, since we cna always recompute that from the two previous values.
+        RsGxsTunnelId tunnel_id ;	// this is a proxy, since we can always recompute that from the two previous values.
         RsTurtleGenericTunnelItem::Direction direction ;
-	uint32_t status ;
-	TurtleFileHash hash ;
-        rstime_t last_dh_restart ;      // throttles DH restarts triggered by undecryptable packets
-        uint32_t dropped_packets ;      // undecryptable packets dropped since the last DH restart
+        GxsTunnelVirtualPeerIdStatus status ;
+        TurtleFileHash hash ;
+        rstime_t last_dh_restart ;  // throttles DH restarts triggered by undecryptable packets
+        rstime_t last_data_TS ;     // last data packet seen
+        uint32_t dropped_packets ;  // undecryptable packets dropped since the last DH restart
+
+        unsigned char aes_key[GXS_TUNNEL_AES_KEY_SIZE] ;
+
+    private:
+        GxsTunnelDHInfo& operator=(const GxsTunnelDHInfo&) { return *this; }	// make the object non-copyiable
+        GxsTunnelDHInfo(const GxsTunnelDHInfo&) {}								// make the object non-copyiable
     };
 
     struct GxsTunnelData
@@ -204,14 +213,16 @@ private:
     // This maps contains the current peers to talk to with distant chat.
     //
     std::map<RsGxsTunnelId,GxsTunnelPeerInfo> 		_gxs_tunnel_contacts ;		// current peers we can talk to
-    std::map<TurtleVirtualPeerId,GxsTunnelDHInfo>    	_gxs_tunnel_virtual_peer_ids ;	// current virtual peers. Used to figure out tunnels, etc.
+    std::map<TurtleVirtualPeerId,GxsTunnelDHInfo>   _gxs_tunnel_virtual_peer_ids ;	// current virtual peers. Used to figure out tunnels, etc.
 
     // List of items to be sent asap. Used to store items that we cannot pass directly to
     // sendTurtleData(), because of Mutex protection.
 
     std::map<uint64_t,GxsTunnelData> 		pendingGxsTunnelDataItems ;	// items that need provable transport and encryption
-    std::list<RsGxsTunnelItem*> 		pendingGxsTunnelItems ;		// items that do not need provable transport, yet need encryption
+    std::list<RsGxsTunnelItem*> 		    pendingGxsTunnelItems ;		// items that do not need provable transport, yet need encryption
     std::list<RsGxsTunnelDHPublicKeyItem*> 	pendingDHItems ;		
+
+    bool mVpidsChanged;
 
     // Overloaded from RsTurtleClientService
 
@@ -232,36 +243,39 @@ private:
 
     // Cryptography management
     
-    void handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item) ;
+    void handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item, const TurtleVirtualPeerId &vpid) ;
     bool locked_sendDHPublicKey(const DH *dh, const RsGxsId& own_gxs_id, const RsPeerId& virtual_peer_id) ;
     bool locked_initDHSessionKey(DH *&dh);
 	uint64_t locked_getPacketCounter();
+    void updateTunnels();
 
     TurtleVirtualPeerId virtualPeerIdFromHash(const TurtleFileHash& hash) ;	// ... and to a hash for p3turtle
 
     // item handling
     
-    void handleRecvStatusItem(const RsGxsTunnelId& id,RsGxsTunnelStatusItem *item) ;
-    void handleRecvTunnelDataItem(const RsGxsTunnelId& id,RsGxsTunnelDataItem *item) ;
-    void handleRecvTunnelDataAckItem(const RsGxsTunnelId &id, RsGxsTunnelDataAckItem *item);
+    void handleRecvStatusItem(const TurtleVirtualPeerId& virtual_peer_id, RsGxsTunnelStatusItem *item) ;
+    void handleRecvTunnelDataItem(const TurtleVirtualPeerId& virtual_peer_id,RsGxsTunnelDataItem *item) ;
+    void handleRecvTunnelDataAckItem(RsGxsTunnelDataAckItem *item);
     
     // Comunication with Turtle service
 
-    bool locked_sendEncryptedTunnelData(RsGxsTunnelItem *item) ;
+    bool locked_sendEncryptedTunnelData(RsGxsTunnelItem *item) ; // warning: memory ownership is not captured
+    bool locked_sendEncryptedVPIDData(const TurtleVirtualPeerId& virtual_peer_id, RsGxsTunnelItem *item);
+
     // Frees the data items of a tunnel that is being forgotten (no ACK can arrive any more).
     void locked_dropPendingData(const RsGxsTunnelId& tunnel_id) ;
     bool locked_sendClearTunnelData(RsGxsTunnelDHPublicKeyItem *item);	// this limits the usage to DH items. Others should be encrypted!
     
 #ifndef V07_NON_BACKWARD_COMPATIBLE_CHANGE_004
-    bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const TurtleFileHash& hash, const RsPeerId& virtual_peer_id, bool accepts_fast_items) ;
+    bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const RsPeerId& virtual_peer_id) ;
 #else
-    bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const TurtleFileHash& hash, const RsPeerId& virtual_peer_id) ;
+    bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const RsPeerId& virtual_peer_id) ;
 #endif
 
     // local data
     
     p3turtle 	*mTurtle ;
-    RsGixs 	*mGixs ;
+    RsGixs 		*mGixs ;
     RsMutex  	 mGxsTunnelMtx ;
     
 	uint64_t mCurrentPacketCounter ;
