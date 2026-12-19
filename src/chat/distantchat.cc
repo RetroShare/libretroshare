@@ -136,11 +136,8 @@ void DistantChatService::handleRecvChatStatusItem(RsChatStatusItem *cs)
         std::cerr << "DistantChatService::handleRecvChatStatusItem(): received keep alive packet for inactive chat! peerId=" << cs->PeerId() << std::endl;
 }
 
-bool DistantChatService::acceptDataFromPeer(const RsGxsId& gxs_id,bool am_I_client_side)
+bool DistantChatService::acceptDataFromPeer(const RsGxsId& gxs_id)
 {
-    if(am_I_client_side)	// always accept distant chat when we're the client side.
-        return true ;
-    
     bool res = true ;
 
     if(mDistantChatPermissions & RS_DISTANT_CHAT_CONTACT_PERMISSION_FLAG_FILTER_NON_CONTACTS)
@@ -154,32 +151,6 @@ bool DistantChatService::acceptDataFromPeer(const RsGxsId& gxs_id,bool am_I_clie
         DISTANT_CHAT_DEBUG() << "(II) refusing distant chat from peer " << gxs_id << ". " << std::endl;
 #endif
 
-#ifdef TO_REMOVE
-	    item->flags = RS_CHAT_FLAG_CONNEXION_REFUSED ;
-	    item->status_string.clear() ; // is not used yet! But could be set in GUI to some message (??).
-	    item->PeerId(RsPeerId(tunnel_id)) ;
-
-            // we do not use handleOutGoingItem() because there's no distant chat contact, as the chat is refused.
-            
-	    uint32_t size = RsChatSerialiser().size(item) ;
-	    RsTemporaryMemory mem(size) ;
-
-	    if(!RsChatSerialiser().serialise(item,mem,&size))
-	    {
-		    std::cerr << "(EE) serialisation error. Something's really wrong!" << std::endl;
-		    return false;
-	    }
-
-#ifdef DEBUG_DISTANT_CHAT
-	    DISTANT_CHAT_DEBUG() << "  sending: " << RsUtil::BinToHex(mem,size,100) << std::endl;
-		DISTANT_CHAT_DEBUG() << "  size: " << std::dec << std::endl;
-		DISTANT_CHAT_DEBUG() << "  hash: " << RsDirUtil::sha1sum(mem,size) << std::endl;
-#endif
-
-	    mGxsTunnels->sendData( RsGxsTunnelId(item->PeerId()),DISTANT_CHAT_GXS_TUNNEL_SERVICE_ID,mem,size);
-    }
-#endif
-    
     return res ;
 }
 
@@ -210,7 +181,8 @@ void DistantChatService::notifyTunnelStatus( const RsGxsTunnelId& tunnel_id, RsG
     case RsGxsTunnelService::GxsTunnelStatus::REMOTELY_CLOSED:
                                         ev->mEventCode = RsDistantChatEventCode::TUNNEL_STATUS_REMOTELY_CLOSED;
                                         break ;
-    case RsGxsTunnelService::GxsTunnelStatus::CONNECTION_REFUSED:
+
+    case RsGxsTunnelService::GxsTunnelStatus::SERVICE_REJECTED:
                                         ev->mEventCode = RsDistantChatEventCode::TUNNEL_STATUS_CONNECTION_REFUSED;
                                         break ;
     }

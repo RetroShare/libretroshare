@@ -30,8 +30,10 @@ class RsGxsTunnelService
 {
 public:
     enum {
-	RS_GXS_TUNNEL_ERROR_NO_ERROR          = 0x0000,
-	RS_GXS_TUNNEL_ERROR_UNKNOWN_GXS_ID    = 0x0001  
+        RS_GXS_TUNNEL_ERROR_NO_ERROR             = 0x0000,
+        RS_GXS_TUNNEL_ERROR_UNKNOWN_GXS_ID       = 0x0001,
+        RS_GXS_TUNNEL_ERROR_UNREGISTERED_SERVICE = 0x0002,
+        RS_GXS_TUNNEL_ERROR_SERVICE_DISABLED     = 0x0003
     };
 
 
@@ -40,7 +42,7 @@ public:
         TUNNEL_DN          = 0x01,
         CAN_TALK           = 0x02,
         REMOTELY_CLOSED    = 0x03,
-        CONNECTION_REFUSED = 0x04
+        SERVICE_REJECTED   = 0x04
     };
     
     class RsGxsTunnelClientService
@@ -62,7 +64,7 @@ public:
         
         // Gives feedback about type of data that is allowed in. For security reasons, this always needs to be re-derived (Clients can return true on default)
         
-        virtual bool acceptDataFromPeer(const RsGxsId& gxs_id,bool am_I_client_side) = 0 ;
+        virtual bool acceptDataFromPeer(const RsGxsId& gxs_id) = 0 ;
     };
     
     class GxsTunnelInfo
@@ -78,6 +80,7 @@ public:
 	    uint32_t total_size_received ;	  // total bytes received through that tunnel since openned (including management). 
         std::set<uint32_t> client_side_services ;
         std::set<uint32_t> server_side_services ;
+        uint32_t active_virtual_peer_ids; // number of active virtual peer ids.
 
 	    // Data packets
 

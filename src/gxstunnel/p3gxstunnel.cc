@@ -92,7 +92,7 @@ bool p3GxsTunnelService::registerClientService(uint32_t service_id,RsGxsTunnelSe
         return false;
     }
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    std::cerr << "p3GxsTunnelService::registerClientService(): registering client service " << std::hex << service_id << std::dec << std::endl;
+    RsDbg() << "p3GxsTunnelService::registerClientService(): registering client service " << std::hex << service_id << std::dec ;
 #endif
     
     mRegisteredServices[service_id] = service ;
@@ -162,7 +162,7 @@ RsServiceInfo p3GxsTunnelService::getServiceInfo()
 void p3GxsTunnelService::updateTunnels()
 {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    std::cerr << "Tunnels Management pass..." << std::endl;
+    RsDbg() << "Tunnels Management pass..." ;
 #endif
     rstime_t now = time(nullptr);
     std::map<RsGxsTunnelId,std::set<uint32_t> > offline_services;
@@ -178,14 +178,14 @@ void p3GxsTunnelService::updateTunnels()
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "  Examining tunnels." << std::endl ;
-        std::cerr << "    1 - cleaning tunnel VPIDs" << std::endl;
+        RsDbg() << "  Examining tunnels." ;
+        RsDbg() << "    1 - cleaning tunnel VPIDs" ;
 #endif
         for(auto tunnel_it =_gxs_tunnel_contacts.begin();tunnel_it!= _gxs_tunnel_contacts.end();++tunnel_it)
             tunnel_it->second.virtual_peer_ids.clear();
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "    2 - gathering healthy VPIDs" << std::endl;
+        RsDbg() << "    2 - gathering healthy VPIDs" ;
 #endif
         for(auto vpid_it = _gxs_tunnel_virtual_peer_ids.begin();vpid_it != _gxs_tunnel_virtual_peer_ids.end();++vpid_it)
         {
@@ -223,7 +223,7 @@ void p3GxsTunnelService::updateTunnels()
         }
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "    3 - checking tunnel health" << std::endl;
+        RsDbg() << "    3 - checking tunnel health" ;
 #endif
         for(auto tunnel_it =_gxs_tunnel_contacts.begin();tunnel_it!= _gxs_tunnel_contacts.end();)
         {
@@ -264,7 +264,7 @@ void p3GxsTunnelService::updateTunnels()
 
                 tunnel.status = GxsTunnelStatus::TUNNEL_DN;
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-                std::cerr << " Tunnel has no working VPID. Marking it TUNNEL_DN." << std::endl;
+                RsDbg() << " Tunnel has no working VPID. Marking it TUNNEL_DN." ;
 #endif
             }
             else
@@ -285,7 +285,7 @@ void p3GxsTunnelService::updateTunnels()
                     && tunnel.last_tunnel_campain + 60 < now)
             {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-                std::cerr << "(II) GxsTunnelService:: connection interrupted with peer and acting as client. Re-digging tunnels." << std::endl;
+                RsDbg() << "(II) GxsTunnelService:: connection interrupted with peer and acting as client. Re-digging tunnels." ;
 #endif
                 // Also reset turtle router monitoring so as to make the tunnel handling more responsive. If we don't do that,
                 // the TR will wait 60 secs for the tunnel to die, which causes a significant waiting time for the client service
@@ -304,7 +304,7 @@ void p3GxsTunnelService::updateTunnels()
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
     if(!offline_services.empty() || !online_services.empty())
-        std::cerr << "  Notifying services." << std::endl;
+        RsDbg() << "  Notifying services." ;
 #endif
 
     auto notify = [this](const std::map<RsGxsTunnelId,std::set<uint32_t> >& service_ids,GxsTunnelStatus new_status) {
@@ -320,7 +320,7 @@ void p3GxsTunnelService::updateTunnels()
                 }
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-                std::cerr << "  Notifying service " << service_id << " tunnel_id = " << it.first << " new status: Down." << std::endl;
+                RsDbg() << "  Notifying service " << service_id << " tunnel_id = " << it.first << " new status: Down." ;
 #endif
                 serv_it->second->notifyTunnelStatus(it.first,new_status);
         }
@@ -341,7 +341,7 @@ void p3GxsTunnelService::flush()
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
     if(!pendingDHItems.empty() || !pendingGxsTunnelItems.empty() || !pendingGxsTunnelDataItems.empty())
-        std::cerr << "p3GxsTunnelService::flush() flushing pending items." << std::endl;
+        RsDbg() << "p3GxsTunnelService::flush() flushing pending items." ;
 #endif
     {
 	    RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -370,7 +370,7 @@ void p3GxsTunnelService::flush()
 		    else
 		    {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-			    std::cerr << "Cannot send encrypted data item to tunnel " << (*it)->PeerId() << std::endl;
+                RsDbg() << "Cannot send encrypted data item to tunnel " << (*it)->PeerId() ;
 #endif
                 ++it ;
             }
@@ -389,7 +389,7 @@ void p3GxsTunnelService::flush()
 			    if(locked_sendEncryptedTunnelData(it->second.data_item))
 			    {                    		
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-				    std::cerr << "  sending data item #" << std::hex << it->first << std::dec << std::endl;
+                    RsDbg() << "  sending data item #" << std::hex << it->first << std::dec ;
 #endif
 				    it->second.last_sending_attempt = now ;
 
@@ -397,7 +397,7 @@ void p3GxsTunnelService::flush()
 			    }
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
 			    else
-				    std::cerr << "  Cannot send item " << std::hex << it->first << std::dec << std::endl;
+                    RsDbg() << "  Cannot send item " << std::hex << it->first << std::dec ;
 #endif
 		    }
     }
@@ -414,7 +414,7 @@ void p3GxsTunnelService::flush()
         {
             RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
 
-            cs->status = RS_GXS_TUNNEL_FLAG_KEEP_ALIVE;
+            cs->status = RS_GXS_TUNNEL_STATUS_KEEP_ALIVE;
             cs->service_id = 0;
             cs->PeerId(RsPeerId(it->first)) ;
 
@@ -424,7 +424,7 @@ void p3GxsTunnelService::flush()
 
             it->second.last_keep_alive_sent = now ;
         #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "(II) GxsTunnelService:: Sending keep alive packet to tunnel id " << it->first << std::endl;
+            RsDbg() << "(II) GxsTunnelService:: Sending keep alive packet to tunnel id " << it->first ;
         #endif
        }
 
@@ -434,7 +434,7 @@ void p3GxsTunnelService::flush()
             if(now > it2->second + RS_GXS_TUNNEL_DATA_PRINT_STORAGE_DELAY)
             {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-                std::cerr << "(II) erasing old data print for message #" << it2->first << " in tunnel " << it->first << std::endl;
+                RsDbg() << "(II) erasing old data print for message #" << it2->first << " in tunnel " << it->first ;
 #endif
                 std::map<uint64_t,rstime_t>::iterator tmp(it2) ;
                 ++tmp ;
@@ -454,7 +454,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
 	    return ;
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "p3GxsTunnelService::handleIncomingItem(): through vpid " << virtual_peer_id << std::endl;
+    RsDbg() << "p3GxsTunnelService::handleIncomingItem(): through vpid " << virtual_peer_id ;
 #endif
     // This one doesn't need the tunnel anyway.
 
@@ -504,35 +504,6 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
             service = service_it->second;
     }
 
-    // Off-mutex check of client service. If the client service refuses the call, the tunnel is not even created.
-
-    if(service != nullptr && !service->acceptDataFromPeer(to_gxs_id,is_client_side))
-    {
-        std::cerr << "  (WW) registered service " << item->serviceId() << " rejected the data from GxsId " << to_gxs_id << std::endl;
-
-        // 1 - send a status saying that the connection is refused. The tunnel may not exist yet so we use a vpid-based
-        //     addressing here.
-
-        RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
-
-        cs->status = RS_GXS_TUNNEL_FLAG_CONNECTION_REFUSED;
-        cs->service_id = item->serviceId();
-        cs->PeerId(virtual_peer_id);
-
-        {
-            RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-            locked_sendEncryptedVPIDData(virtual_peer_id,cs);
-        }
-
-        // 2 - cleanup
-
-        delete item;
-        return;
-    }
-
-#ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "  data is for service " << (void*)service << " (id = " << item->serviceId() << "). Service accepts the data from peer " << to_gxs_id << std::endl;
-#endif
     bool should_notify = false;
 
     // Now check if the tunnel exist and possibly add that service to it.
@@ -548,32 +519,25 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         }
         // 1 - possibly create the tunnel or at least update it
 
+        bool new_tunnel = (_gxs_tunnel_contacts.find(tunnel_id) == _gxs_tunnel_contacts.end());
         auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);
 
         pinfo.last_contact = time(nullptr);
-
-        if(pinfo.status != GxsTunnelStatus::CAN_TALK)
-            should_notify = true;
-
-        pinfo.status = GxsTunnelStatus::CAN_TALK;
         pinfo.virtual_peer_ids.insert(virtual_peer_id);
 
-        // Here we detect if the tunnel is new (could have been done using a find as well). If no service is given by the item, it
-        // it probably that it's a status item from an old RS instance. The tunnel will be created later, when a data item comes.
+        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
+        pinfo.status = GxsTunnelStatus::CAN_TALK;
 
-        if(pinfo.to_gxs_id.isNull())
+        if(new_tunnel)
         {
             pinfo.to_gxs_id = to_gxs_id;                       // gxs id we're talking to
             pinfo.own_gxs_id = own_gxs_id;                     // gxs id we're using to talk.
             pinfo.hash = hash;                                 // hash that is last used. This is necessary for handling tunnel establishment
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "  Tunnel " << tunnel_id << " for vpid " << " does not exist. Creating it. " << std::endl;
+            RsDbg() << "  Tunnel " << tunnel_id << " for vpid " << " does not exist. Creating it. " ;
 #endif
         }
-
-        // Remote vpids are a safe way to know that the service is remotely managed. Local_services are never
-        // initialized by the tunnels (since they may come both ways) but only when requesting or closing a tunnel.
 
         if(item->serviceId() != 0 && !is_client_side)
             pinfo.remote_services.insert(item->serviceId()) ;
@@ -585,7 +549,29 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     // 2 - if it's a status item, act accordingly.
 
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_DATA)
-        handleRecvTunnelDataItem(virtual_peer_id,dynamic_cast<RsGxsTunnelDataItem*>(item)) ;
+        if(service->acceptDataFromPeer(to_gxs_id))
+            handleRecvTunnelDataItem(virtual_peer_id,dynamic_cast<RsGxsTunnelDataItem*>(item)) ;
+        else
+        {
+            std::cerr << "  (WW) registered service " << std::hex << item->serviceId() << std::dec << " rejected the data from GxsId " << to_gxs_id << std::endl;
+
+            // 1 - send a status saying that the connection is refused. The tunnel may not exist yet so we use a vpid-based
+            //     addressing here.
+
+            RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
+
+            cs->status = RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED;
+            cs->service_id = item->serviceId();
+            cs->PeerId(virtual_peer_id);
+
+            {
+                RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+                locked_sendEncryptedVPIDData(virtual_peer_id,cs);
+            }
+
+            delete item ;
+            return;
+        }
 
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS)
         handleRecvStatusItem(virtual_peer_id,dynamic_cast<RsGxsTunnelStatusItem*>(item)) ;
@@ -601,8 +587,8 @@ void p3GxsTunnelService::handleRecvTunnelDataAckItem(RsGxsTunnelDataAckItem *ite
     RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "p3GxsTunnelService::handling RecvTunnelDataAckItem()" << std::endl;
-    std::cerr << "  item counter = " << std::hex << item->unique_item_counter << std::dec << std::endl;
+    RsDbg() << "p3GxsTunnelService::handling RecvTunnelDataAckItem()" ;
+    RsDbg() << "  item counter = " << std::hex << item->unique_item_counter << std::dec ;
 #endif
     
     // remove it from the queue.
@@ -624,10 +610,10 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
     // notify the client for the received data
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "p3GxsTunnelService::handleRecvTunnelDataItem()" << std::endl;
-    std::cerr << "    data size  = " << item->data_size << std::endl;
-    std::cerr << "    service id = " << std::hex << item->service_id << std::dec << std::endl;
-    std::cerr << "    counter id = " << std::hex << item->unique_item_counter << std::dec << std::endl;
+    RsDbg() << "p3GxsTunnelService::handleRecvTunnelDataItem()" ;
+    RsDbg() << "    data size  = " << item->data_size ;
+    RsDbg() << "    service id = " << std::hex << item->service_id << std::dec ;
+    RsDbg() << "    counter id = " << std::hex << item->unique_item_counter << std::dec ;
 #endif
     
     RsGxsTunnelClientService *service = nullptr ;
@@ -692,8 +678,8 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
 void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual_peer_id, RsGxsTunnelStatusItem *cs)
 {
     GxsTunnelStatus notification = GxsTunnelStatus::UNKNOWN;
-    std::list<RsGxsTunnelClientService*> clients;
     RsGxsTunnelId tunnel_id ;
+    RsGxsTunnelClientService *client_to_notify = nullptr;
 
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -718,76 +704,47 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
 
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    std::cerr << "p3GxsTunnelService::handleRecvStatusItem(): through vpid " << virtual_peer_id << ", tunnel id " << tunnel_id << ", service id " << cs->serviceId() << ", status=" << cs->status << std::endl;
+    RsDbg() << "p3GxsTunnelService::handleRecvStatusItem(): through vpid " << virtual_peer_id << ", tunnel id " << tunnel_id << ", service id " << cs->serviceId() << ", status=" << cs->status ;
 #endif
 
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
 
-        std::set<uint32_t> service_ids_to_look_for ;
-        std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::iterator it = _gxs_tunnel_contacts.find(tunnel_id) ;
-
-        if(it == _gxs_tunnel_contacts.end())
-        {
-            std::cerr << "(EE) Cannot mark tunnel connection as closed. No connection openned for tunnel id " << tunnel_id << ". Unexpected situation." << std::endl;
-            return ;
-        }
-        auto& pinfo(it->second);
+        uint32_t service_to_notify = cs->serviceId();
 
         switch(cs->status)
         {
-        case RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION:
+        case RS_GXS_TUNNEL_STATUS_CLOSING_DISTANT_CONNECTION:
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "  Received tunnel-remotely-closed item for tunnel id " << tunnel_id << " service " << (int)cs->service_id << std::endl;
+            RsDbg() << "  Received tunnel-remotely-closed item for tunnel id " << tunnel_id << " service " << (int)cs->service_id ;
 #endif
-            if(cs->service_id)
-            {
-                service_ids_to_look_for.insert(cs->service_id);
-                pinfo.remote_services.erase(cs->service_id);
-            }
-            else													// backward compatibility for when items contain no service id.
-            {
-                std::cerr << "(WW) received distant closing information with no service ID (backward compat). Notifying all remote services." << std::endl;
-                service_ids_to_look_for.insert(pinfo.remote_services.begin(),pinfo.remote_services.end());
-            }
-
             notification = GxsTunnelStatus::REMOTELY_CLOSED ;
 
         } // nothing more to do, because the decryption routing will update the last_contact time when decrypting.
             break ;
 
-        case RS_GXS_TUNNEL_FLAG_KEEP_ALIVE:
+        case RS_GXS_TUNNEL_STATUS_KEEP_ALIVE:
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "GxsTunnelService::handleRecvGxsTunnelStatusItem(): received keep alive packet for tunnel! peerId=" << cs->PeerId() << " tunnel=" << tunnel_id << std::endl;
+            RsDbg() << "GxsTunnelService::handleRecvGxsTunnelStatusItem(): received keep alive packet for tunnel! peerId=" << cs->PeerId() << " tunnel=" << tunnel_id ;
 #endif
             break ;
 
-        case RS_GXS_TUNNEL_FLAG_CONNECTION_REFUSED:
+        case RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED:
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "Received connection refused from the distant peer! tunnel id = " << tunnel_id << " service = " << (int)cs->service_id << std::endl;
+            RsDbg() << "Received connection refused from the distant peer! tunnel id = " << tunnel_id << " service = " << (int)cs->service_id ;
 #endif
-            if(cs->service_id)
-            {
-                service_ids_to_look_for.insert(cs->service_id);
-                pinfo.local_services.erase(cs->service_id);
-            }
-            else													// backward compatibility for when items contain no service id.
-            {
-                std::cerr << "(WW) received connection refused with no service ID (backward compat). Notifying all local services." << std::endl;
-                service_ids_to_look_for.insert(pinfo.local_services.begin(),pinfo.local_services.end());
-            }
-
-            notification = GxsTunnelStatus::CONNECTION_REFUSED ;
+            notification = GxsTunnelStatus::SERVICE_REJECTED ;
         }
         break ;
 
-        case RS_GXS_TUNNEL_FLAG_ACK_DISTANT_CONNECTION:
+        case RS_GXS_TUNNEL_STATUS_ACK_DISTANT_CONNECTION:
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "Received ACK item from the distant peer!" << std::endl;
+            RsDbg() << "Received ACK item from the distant peer!" ;
 #endif
+#ifdef TO_REMOVE
             // in this case we notify the clients using this tunnel. Is that necessary to do this here?
 
             if(cs->service_id)
@@ -799,6 +756,7 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
             }
 
             notification = GxsTunnelStatus::CAN_TALK ;
+#endif
         }
             break ;
 
@@ -811,23 +769,20 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
 
         if(notification != GxsTunnelStatus::UNKNOWN)
         {
-            for(auto c:service_ids_to_look_for)
-            {
-                auto it3 = mRegisteredServices.find(c);
+            auto it3 = mRegisteredServices.find(service_to_notify);
 
-                if(it3 != mRegisteredServices.end())
-                    clients.push_back(it3->second) ;
-            }
+            if(it3 != mRegisteredServices.end())
+                client_to_notify = it3->second ;
         }
     }
 
-    for(auto *c:clients)
+    if(client_to_notify)
     {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "  notifying client service " << (void*)c << std::endl;
+        RsDbg() << "  notifying client service " << (void*)client_to_notify ;
 #endif
 
-        c->notifyTunnelStatus(tunnel_id,notification) ;
+        client_to_notify->notifyTunnelStatus(tunnel_id,notification) ;
     }
 }
 
@@ -850,8 +805,8 @@ bool p3GxsTunnelService::handleTunnelRequest(const RsFileHash& hash,const RsPeer
 		if(*it == destination_id)
 		{
 #ifdef DEBUG_GXS_TUNNEL_VPID
-			std::cerr << "GxsTunnelService::handleTunnelRequest: received tunnel request for hash " << hash << std::endl;
-			std::cerr << "  answering true!" << std::endl;
+            RsDbg() << "GxsTunnelService::handleTunnelRequest: received tunnel request for hash " << hash ;
+            RsDbg() << "  answering true!" ;
 #endif
 			return true ;
 		}
@@ -862,7 +817,7 @@ bool p3GxsTunnelService::handleTunnelRequest(const RsFileHash& hash,const RsPeer
 void p3GxsTunnelService::addVirtualPeer(const TurtleFileHash& hash,const TurtleVirtualPeerId& virtual_peer_id,RsTurtleGenericTunnelItem::Direction dir)
 {
 #ifdef DEBUG_GXS_TUNNEL_VPID
-	std::cerr << "GxsTunnelService:: received new virtual peer " << virtual_peer_id << " for hash " << hash << ", dir=" << dir << std::endl;
+    RsDbg() << "GxsTunnelService:: received new virtual peer " << virtual_peer_id << " for hash " << hash << ", dir=" << dir ;
 #endif
 	RsGxsId own_gxs_id ;
     rstime_t now = time(nullptr);
@@ -906,7 +861,7 @@ void p3GxsTunnelService::addVirtualPeer(const TurtleFileHash& hash,const TurtleV
 		}
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-		std::cerr << "  Creating new virtual peer ID entry and empty DH session key." << std::endl;
+        RsDbg() << "  Creating new virtual peer ID entry and empty DH session key." ;
 #endif
 
 	}
@@ -914,7 +869,7 @@ void p3GxsTunnelService::addVirtualPeer(const TurtleFileHash& hash,const TurtleV
     mVpidsChanged = true;
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  Adding virtual peer " << virtual_peer_id << " for hash " << hash << std::endl;
+    RsDbg() << "  Adding virtual peer " << virtual_peer_id << " for hash " << hash ;
 #endif
 
 	// Start a new DH session for this tunnel
@@ -926,7 +881,7 @@ void p3GxsTunnelService::addVirtualPeer(const TurtleFileHash& hash,const TurtleV
 void p3GxsTunnelService::locked_restartDHSession(const RsPeerId& virtual_peer_id,const RsGxsId& own_gxs_id)
 {
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "Starting new DH session for vpid " << virtual_peer_id << "." << std::endl;
+    RsDbg() << "Starting new DH session for vpid " << virtual_peer_id << "." ;
 #endif
     GxsTunnelDHInfo& dhinfo = _gxs_tunnel_virtual_peer_ids[virtual_peer_id] ;	// creates it, if necessary
 
@@ -952,7 +907,7 @@ void p3GxsTunnelService::removeVirtualPeer(const TurtleFileHash& hash,const Turt
     RsGxsTunnelId tunnel_id ;
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "GxsTunnelService: Removing virtual peer " << virtual_peer_id << " for hash " << hash << std::endl;
+    RsDbg() << "GxsTunnelService: Removing virtual peer " << virtual_peer_id << " for hash " << hash ;
 #else
     /* remove unused parameter warnings */
     (void) hash;
@@ -982,10 +937,10 @@ void p3GxsTunnelService::removeVirtualPeer(const TurtleFileHash& hash,const Turt
 void p3GxsTunnelService::receiveTurtleData(const RsTurtleGenericTunnelItem *gitem, const RsFileHash& hash, const RsPeerId& virtual_peer_id, RsTurtleGenericTunnelItem::Direction direction)
 {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "GxsTunnelService::receiveTurtleData(): Received turtle data. " << std::endl;
-    std::cerr << "         hash = " << hash << std::endl;
-    std::cerr << "         vpid = " << virtual_peer_id << std::endl;
-    std::cerr << "    acting as = " << direction << std::endl;
+    RsDbg() << "GxsTunnelService::receiveTurtleData(): Received turtle data. " ;
+    RsDbg() << "         hash = " << hash ;
+    RsDbg() << "         vpid = " << virtual_peer_id ;
+    RsDbg() << "    acting as = " << direction ;
 #else
     /* remove unused parameter warnings */
     (void) direction;
@@ -1029,7 +984,7 @@ void p3GxsTunnelService::receiveTurtleData(const RsTurtleGenericTunnelItem *gite
     if(memcmp(data_bytes,all_zero,8)) // checking possibly-unaligned data bytes.
     {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-        std::cerr << "  Item is encrypted." << std::endl;
+        RsDbg() << "  Item is encrypted." ;
 #endif
 
         // if cannot decrypt, it means the key is wrong. We need to re-negociate a new key.
@@ -1039,7 +994,7 @@ void p3GxsTunnelService::receiveTurtleData(const RsTurtleGenericTunnelItem *gite
     else
     {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-        std::cerr << "  Item is not encrypted." << std::endl;
+        RsDbg() << "  Item is not encrypted." ;
 #endif
 
         // Now try deserialise the decrypted data to make an RsItem out of it.
@@ -1071,13 +1026,12 @@ void p3GxsTunnelService::receiveTurtleData(const RsTurtleGenericTunnelItem *gite
 bool p3GxsTunnelService::handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const RsPeerId& virtual_peer_id)
 {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "p3GxsTunnelService::handleEncryptedDataItem()" << std::endl;
-    std::cerr << "   vpid = " << virtual_peer_id << std::endl;
-    std::cerr << "   size = " << data_size << std::endl;
-    std::cerr << "  &data = " << (void*)data_bytes << std::endl;
-    std::cerr << "     IV = " << RsUtil::BinToHex((unsigned char*)data_bytes,8,8) << std::endl;
-    std::cerr << "   data = " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) ;
-    std::cerr << std::endl;
+    RsDbg() << "p3GxsTunnelService::handleEncryptedDataItem()" ;
+    RsDbg() << "   vpid = " << virtual_peer_id ;
+    RsDbg() << "   size = " << data_size ;
+    RsDbg() << "  &data = " << (void*)data_bytes ;
+    RsDbg() << "     IV = " << RsUtil::BinToHex((unsigned char*)data_bytes,8,8) ;
+    RsDbg() << "   data = " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) ;
 #endif
 
     RsGxsTunnelItem *citem = NULL;
@@ -1117,11 +1071,11 @@ bool p3GxsTunnelService::handleEncryptedData(const uint8_t *data_bytes, uint32_t
         memcpy(aes_key,vpid_it->second.aes_key,GXS_TUNNEL_AES_KEY_SIZE) ;
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-        std::cerr << "   Using IV: " << std::hex << *(uint64_t*)data_bytes << std::dec << std::endl;
-        std::cerr << "   Decrypted buffer size: " << decrypted_size << std::endl;
-        std::cerr << "   key  : " << RsUtil::BinToHex((unsigned char*)aes_key,GXS_TUNNEL_AES_KEY_SIZE) << std::endl;
-        std::cerr << "   hmac : " << RsUtil::BinToHex((unsigned char*)data_bytes+GXS_TUNNEL_ENCRYPTION_IV_SIZE,GXS_TUNNEL_ENCRYPTION_HMAC_SIZE) << std::endl;
-        std::cerr << "   data : " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) << std::endl;
+        RsDbg() << "   Using IV: " << std::hex << *(uint64_t*)data_bytes << std::dec ;
+        RsDbg() << "   Decrypted buffer size: " << decrypted_size ;
+        RsDbg() << "   key  : " << RsUtil::BinToHex((unsigned char*)aes_key,GXS_TUNNEL_AES_KEY_SIZE) ;
+        RsDbg() << "   hmac : " << RsUtil::BinToHex((unsigned char*)data_bytes+GXS_TUNNEL_ENCRYPTION_IV_SIZE,GXS_TUNNEL_ENCRYPTION_HMAC_SIZE) ;
+        RsDbg() << "   data : " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) ;
 #endif
         // first, check the HMAC
         
@@ -1142,7 +1096,7 @@ bool p3GxsTunnelService::handleEncryptedData(const uint8_t *data_bytes, uint32_t
         }
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-        std::cerr << "(II) Decrypted data: size=" << decrypted_size << std::endl;
+        RsDbg() << "(II) Decrypted data: size=" << decrypted_size ;
 #endif
 
         // Now try deserialise the decrypted data to make an RsItem out of it.
@@ -1176,7 +1130,7 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     }
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "GxsTunnelService:  Received DH public key for VPID " << vpid << "." << std::endl;
+    RsDbg() << "GxsTunnelService:  Received DH public key for VPID " << vpid << "." ;
     item->print(std::cerr, 0) ;
 #endif
 
@@ -1205,7 +1159,7 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     // Now check the signature of the DH public key item.
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  Checking signature. " << std::endl;
+    RsDbg() << "  Checking signature. " ;
 #endif
 
     uint32_t pubkey_size = BN_num_bytes(item->public_key) ;
@@ -1233,7 +1187,7 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
         if(!mGixs->getKey(senders_id,signature_key) || signature_key.keyData.bin_data == NULL)
         {
 #ifdef DEBUG_GXS_TUNNEL_VPID
-            std::cerr << "  Cannot get key. Waiting for caching. try " << i << "/6" << std::endl;
+            RsDbg() << "  Cannot get key. Waiting for caching. try " << i << "/6" ;
 #endif
             usleep(500 * 1000) ;	// sleep for 500 msec.
         }
@@ -1273,8 +1227,8 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     mGixs->timeStampKey(item->signature.keyId,RsIdentityUsage(RsServiceType::GXS_TUNNEL,RsIdentityUsage::GXS_TUNNEL_DH_SIGNATURE_CHECK));
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  Signature checks! Sender's ID = " << senders_id << std::endl;
-    std::cerr << "  Computing AES key" << std::endl;
+    RsDbg() << "  Signature checks! Sender's ID = " << senders_id ;
+    RsDbg() << "  Computing AES key" ;
 #endif
 
     if(vpid_info.dh == nullptr)
@@ -1331,16 +1285,16 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
 
     RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
 
-    cs->status = RS_GXS_TUNNEL_FLAG_ACK_DISTANT_CONNECTION;
+    cs->status = RS_GXS_TUNNEL_STATUS_ACK_DISTANT_CONNECTION;
     cs->service_id = 0;
     cs->PeerId(RsPeerId(tunnel_id)) ;
 
     pendingGxsTunnelItems.push_back(cs) ;
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  DH key computed. Connection to VPID " << vpid << " is now secured!" << std::endl;
-    std::cerr << "  Key computed: " << RsUtil::BinToHex((char*)vpid_info.aes_key,16) << std::endl;
-    std::cerr << "  Sending a ACK packet." << std::endl;
+    RsDbg() << "  DH key computed. Connection to VPID " << vpid << " is now secured!" ;
+    RsDbg() << "  Key computed: " << RsUtil::BinToHex((char*)vpid_info.aes_key,16) ;
+    RsDbg() << "  Sending a ACK packet." ;
 #endif
 }
 
@@ -1434,9 +1388,8 @@ bool p3GxsTunnelService::locked_sendDHPublicKey(const DH *dh,const RsGxsId& own_
 	dhitem->PeerId(virtual_peer_id) ;	
 
 #ifdef DEBUG_GXS_TUNNEL_VPID
-	std::cerr << "  Pushing DH session key item to pending distant messages..." << std::endl;
+    RsDbg() << "  Pushing DH session key item to pending distant messages..." ;
 	dhitem->print(std::cerr, 2) ;
-	std::cerr << std::endl;
 #endif
 	pendingDHItems.push_back(dhitem) ; // sent off-mutex to avoid deadlocking.
 
@@ -1498,7 +1451,7 @@ bool p3GxsTunnelService::locked_initDHSessionKey(DH *& dh)
         return false ;
     }
 #ifdef DEBUG_GXS_TUNNEL_VPID
-    std::cerr << "  (II) DH Session key inited." << std::endl;
+    RsDbg() << "  (II) DH Session key inited." ;
 #endif
     return true ;
 }
@@ -1510,7 +1463,7 @@ bool p3GxsTunnelService::locked_initDHSessionKey(DH *& dh)
 bool p3GxsTunnelService::locked_sendClearTunnelData(RsGxsTunnelDHPublicKeyItem *item)
 {
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "GxsTunnelService::sendClearTunnelData(): try sending item " << (void*)item << " to peer " << item->PeerId() << std::endl;
+    RsDbg() << "GxsTunnelService::sendClearTunnelData(): try sending item " << (void*)item << " to peer " << item->PeerId() ;
 #endif
 
     // make a RsTurtleGenericData item out of it, and send it in clear.
@@ -1543,10 +1496,9 @@ bool p3GxsTunnelService::locked_sendClearTunnelData(RsGxsTunnelDHPublicKeyItem *
     }
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "   GxsTunnelService::sendClearTunnelData(): Sending clear data to virtual peer: " << item->PeerId() << std::endl;
-    std::cerr << "     gitem->data_size = " << gitem->data_size << std::endl;
-    std::cerr << "     data = " << RsUtil::BinToHex((unsigned char*)gitem->data_bytes,gitem->data_size,100) ;
-    std::cerr << std::endl;
+    RsDbg() << "   GxsTunnelService::sendClearTunnelData(): Sending clear data to virtual peer: " << item->PeerId() ;
+    RsDbg() << "     gitem->data_size = " << gitem->data_size ;
+    RsDbg() << "     data = " << RsUtil::BinToHex((unsigned char*)gitem->data_bytes,gitem->data_size,100) ;
 #endif
     mTurtle->sendTurtleData(item->PeerId(),gitem) ;
     
@@ -1560,7 +1512,7 @@ bool p3GxsTunnelService::locked_sendEncryptedTunnelData(RsGxsTunnelItem *item)
     RsGxsTunnelId tunnel_id ( item->PeerId() );
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "Sending encrypted data to tunnel " << tunnel_id << std::endl;
+    RsDbg() << "Sending encrypted data to tunnel " << tunnel_id ;
 #endif
     
     std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::iterator tunnel_it = _gxs_tunnel_contacts.find(tunnel_id) ;
@@ -1612,7 +1564,7 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
     while(IV == 0) IV = RSRandom::random_u64() ; // make a random 8 bytes IV, that is not 0
 
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "GxsTunnelService::sendEncryptedTunnelData(): tunnel found. Encrypting data." << std::endl;
+    RsDbg() << "GxsTunnelService::sendEncryptedTunnelData(): tunnel found. Encrypting data." ;
 #endif
 
     // Now encrypt this data using AES.
@@ -1643,13 +1595,12 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
     memcpy(& (((uint8_t*)data_bytes)[GXS_TUNNEL_ENCRYPTION_HMAC_SIZE+GXS_TUNNEL_ENCRYPTION_IV_SIZE]),encrypted_data,encrypted_size) ;
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "   Using  IV: " << std::hex << IV << std::dec << std::endl;
-    std::cerr << "   Using Key: " << RsUtil::BinToHex((char*)aes_key,GXS_TUNNEL_AES_KEY_SIZE) ; std::cerr << std::endl;
-    std::cerr << "        hmac: " << RsUtil::BinToHex((char*)data_bytes,GXS_TUNNEL_ENCRYPTION_HMAC_SIZE) << std::endl;
-    std::cerr << "GxsTunnelService::sendEncryptedTunnelData(): Sending encrypted data to virtual peer: " << virtual_peer_id << std::endl;
-    std::cerr << "   data_size = " << data_size << std::endl;
-    std::cerr << "    serialised data = " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) ;
-    std::cerr << std::endl;
+    RsDbg() << "   Using  IV: " << std::hex << IV << std::dec ;
+    RsDbg() << "   Using Key: " << RsUtil::BinToHex((char*)aes_key,GXS_TUNNEL_AES_KEY_SIZE) ;
+    RsDbg() << "        hmac: " << RsUtil::BinToHex((char*)data_bytes,GXS_TUNNEL_ENCRYPTION_HMAC_SIZE) ;
+    RsDbg() << "GxsTunnelService::sendEncryptedTunnelData(): Sending encrypted data to virtual peer: " << virtual_peer_id ;
+    RsDbg() << "   data_size = " << data_size ;
+    RsDbg() << "    serialised data = " << RsUtil::BinToHex((unsigned char*)data_bytes,data_size,100) ;
 #endif
 
     // We send the item through the turtle tunnel.
@@ -1674,6 +1625,31 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
 
 bool p3GxsTunnelService::requestSecuredTunnel(const RsGxsId& to_gxs_id, const RsGxsId& from_gxs_id, RsGxsTunnelId &tunnel_id, uint32_t service_id, uint32_t& error_code)
 {
+    {
+        RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+
+        // Check that the service_id is actually registered. If not, refuse to start the tunnel.
+
+        auto service_it = mRegisteredServices.find(service_id);
+
+        if(service_it == mRegisteredServices.end())
+        {
+            std::cerr << "(EE) Cannot open GXS tunnel for unregistered service ID " << std::hex << service_id << std::dec << std::endl;
+
+            error_code = RS_GXS_TUNNEL_ERROR_UNREGISTERED_SERVICE;
+            return false;
+        }
+
+        // Check that the service actually accepts tunnels toward this ID. If not, refuse to start the tunnel.
+
+        if(!service_it->second->acceptDataFromPeer(to_gxs_id))
+        {
+            std::cerr << "(EE) Cannot open GXS tunnel for unregistered service ID " << std::hex << service_id << std::dec << " because destination ID " << to_gxs_id << " is not accepted by the service and authorisation is symmetric." << std::endl;
+            error_code = RS_GXS_TUNNEL_ERROR_SERVICE_DISABLED;
+            return false;
+        }
+    }
+
     // should be a parameter.
 	
     std::list<RsGxsId> lst ;
@@ -1689,7 +1665,7 @@ bool p3GxsTunnelService::requestSecuredTunnel(const RsGxsId& to_gxs_id, const Rs
 
     if(!found)
     {
-        std::cerr << "  (EE) Cannot start distant chat, since GXS id " << from_gxs_id << " is not available." << std::endl;
+        std::cerr << "(EE) Cannot open GXS tunnel since GXS id " << from_gxs_id << " is not ours." << std::endl;
         error_code = RS_GXS_TUNNEL_ERROR_UNKNOWN_GXS_ID ;
         return false ;
     }
@@ -1717,10 +1693,10 @@ bool p3GxsTunnelService::sendData(const RsGxsTunnelId &tunnel_id, uint32_t servi
     // make sure that the tunnel ID is registered.
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "p3GxsTunnelService::sendData()" << std::endl;
-    std::cerr << "  tunnel id : " << tunnel_id << std::endl;
-    std::cerr << "  data size : " << size << std::endl;
-    std::cerr << "  service id: " << std::hex << service_id << std::dec << std::endl;
+    RsDbg() << "p3GxsTunnelService::sendData()" ;
+    RsDbg() << "  tunnel id : " << tunnel_id ;
+    RsDbg() << "  data size : " << size ;
+    RsDbg() << "  service id: " << std::hex << service_id << std::dec ;
 #endif
     
     RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -1742,7 +1718,7 @@ bool p3GxsTunnelService::sendData(const RsGxsTunnelId &tunnel_id, uint32_t servi
     }
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "  verifications fine! Storing in out queue with:" << std::endl;
+    RsDbg() << "  verifications fine! Storing in out queue with:" ;
 #endif
     
     RsGxsTunnelDataItem *item = new RsGxsTunnelDataItem ;
@@ -1769,7 +1745,7 @@ bool p3GxsTunnelService::sendData(const RsGxsTunnelId &tunnel_id, uint32_t servi
     tdata.last_sending_attempt = 0 ;	// never sent until now
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-    std::cerr << "  counter id : " << std::hex << item->unique_item_counter << std::dec << std::endl;
+    RsDbg() << "  counter id : " << std::hex << item->unique_item_counter << std::dec ;
 #endif
     
     return true ;
@@ -1792,7 +1768,7 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
         if(tunnel_it  != _gxs_tunnel_contacts.end())
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "GxsTunnelService:: asking GXS tunnel for a tunnel that already exits. Ignoring." << std::endl;
+            RsDbg() << "GxsTunnelService:: asking GXS tunnel for a tunnel that already exits. Ignoring." ;
 #endif
             tunnel_it->second.local_services.insert(service_id);
             return ;
@@ -1819,8 +1795,8 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
     }
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    std::cerr << "Starting tunnel management to " << to_gxs_id << ", hash = " << hash << ", from " << from_gxs_id << std::endl;
-    std::cerr << "Asking turtle router to monitor tunnels for hash " << hash << std::endl;
+    RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << hash << ", from " << from_gxs_id ;
+    RsDbg() << "Asking turtle router to monitor tunnels for hash " << hash ;
 #endif
 
     // Now ask the turtle router to manage a tunnel for that hash.
@@ -1921,7 +1897,7 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 
     TurtleFileHash hash ;
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    std::cerr << "(EE) asked to close tunnel " << tunnel_id << " for service " << (void*)service_id << std::endl;
+    RsDbg() << "(EE) asked to close tunnel " << tunnel_id << " for service " << std::hex << service_id << std::dec ;
 #endif
 
     {
@@ -1948,14 +1924,14 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 	    }
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "  sending tunnel REMOTE closing item. " << std::endl;
+        RsDbg() << "  sending tunnel REMOTE closing item. " ;
 #endif
 
         if(!pinfo.virtual_peer_ids.empty())
         {
             RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
 
-            cs->status = RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION;
+            cs->status = RS_GXS_TUNNEL_STATUS_CLOSING_DISTANT_CONNECTION;
             cs->service_id = service_id;
             cs->PeerId(*pinfo.virtual_peer_ids.begin());
 
@@ -1964,14 +1940,14 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        std::cerr << "  removing service " << (void*)service_id << " from local services." << std::endl;
+        RsDbg() << "  removing service " << std::hex << service_id << std::dec << " from local services." ;
 #endif
         pinfo.local_services.erase(service_id);
 
         if(pinfo.local_services.empty())
         {
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            std::cerr << "  no more local services. Asking turtle to stop digging tunnels." << std::endl;
+            RsDbg() << "  no more local services. Asking turtle to stop digging tunnels." ;
 #endif
             mTurtle->stopMonitoringTunnels(hash);
         }
@@ -1996,6 +1972,8 @@ bool p3GxsTunnelService::getTunnelsInfo(std::vector<RsGxsTunnelService::GxsTunne
         ti.total_size_received = it->second.total_received ;
 
 		ti.pending_data_packets = 0;
+        ti.active_virtual_peer_ids = it->second.virtual_peer_ids.size();
+
         RsPeerId p(it->first);
 		for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
 			if(it->second.data_item->PeerId() == p)
