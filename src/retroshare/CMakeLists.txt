@@ -22,29 +22,33 @@
 
 include(CDefine)
 
-set(default DEFAULT "version not available")
-string(REGEX REPLACE "^\\*" "" public ${PROJECT_VERSION})
+set(version_default DEFAULT "version not available")
+string(REGEX REPLACE "^\\*" "" version_public ${PROJECT_VERSION})
 
-set(numeric 0)
-set(numeric2 0)
+set(version_numeric 0)
+set(version_numeric2 0)
 foreach(comp MAJOR MINOR PATCH TWEAK)
-	math(EXPR numeric  "${numeric} * 100")
-	math(EXPR numeric2 "${numeric2} << 8")
+	math(EXPR version_numeric  "${version_numeric} * 100")
+	math(EXPR version_numeric2 "${version_numeric2} << 8")
 	if(PROJECT_VERSION_${comp})
-		math(EXPR numeric  "${numeric}  + ${PROJECT_VERSION_${comp}}")
-		math(EXPR numeric2 "${numeric2} + ${PROJECT_VERSION_${comp}}")
+		math(EXPR version_numeric
+			"${version_numeric}  + ${PROJECT_VERSION_${comp}}"
+		)
+		math(EXPR version_numeric2
+			"${version_numeric2} + ${PROJECT_VERSION_${comp}}"
+		)
 	endif()
 endforeach()
 
 
-cdefine(RS_VERSION ${PROJECT_VERSION} STRING ${default})
-cdefine(RS_VERSION_FULL ${PROJECT_VERSION_FULL} STRING ${default})
-cdefine(RS_VERSION_PUBLIC ${public} STRING ${default})
-cdefine(RS_VERSION_MAJOR ${PROJECT_VERSION_MAJOR} DEFAULT 0)
-cdefine(RS_VERSION_MINOR ${PROJECT_VERSION_MINOR} DEFAULT 0)
-cdefine(RS_VERSION_PATCH ${PROJECT_VERSION_PATCH} DEFAULT 0)
-cdefine(RS_VERSION_TWEAK ${PROJECT_VERSION_TWEAK})
-cdefine(RS_VERSION_NUMERIC ${numeric} VALID_0)
+cdefine(RS_VERSION ${PROJECT_VERSION} STRING ${version_default})
+cdefine(RS_VERSION_FULL ${PROJECT_VERSION_FULL} STRING ${version_default})
+cdefine(RS_VERSION_PUBLIC ${version_public} STRING ${version_default})
+cdefine(RS_VERSION_MAJOR ${PROJECT_VERSION_MAJOR} VALID_0)
+cdefine(RS_VERSION_MINOR ${PROJECT_VERSION_MINOR} VALID_0)
+cdefine(RS_VERSION_PATCH ${PROJECT_VERSION_PATCH} VALID_0)
+cdefine(RS_VERSION_TWEAK ${PROJECT_VERSION_TWEAK} VALID_0)
+cdefine(RS_VERSION_NUMERIC ${version_numeric} VALID_0)
 
 configure_file(rsversion.h.in rsversion-cmake.h)
 

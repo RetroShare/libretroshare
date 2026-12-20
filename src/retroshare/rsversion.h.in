@@ -32,8 +32,10 @@ ${DEFINE_RS_VERSION_PATCH}
 ${DEFINE_RS_VERSION_TWEAK}
 ${DEFINE_RS_VERSION_NUMERIC}
 
-#define RS_VERSION_ATLEAST(MAJOR, MINOR, PATCH, TWEAK) \
-	(${numeric2} >= ((MAJOR) << 24 | (MINOR) << 16 | (PATCH) << 8 | (TWEAK) << 0))
+#define RS_VERSION_ATLEAST(MAJOR, MINOR, PATCH, TWEAK) ( \
+	${version_numeric2} >= \
+	((MAJOR) << 24 | (MINOR) << 16 | (PATCH) << 8 | (TWEAK) << 0) \
+)
 
 
 // deprecated
