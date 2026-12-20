@@ -1754,48 +1754,34 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
 {
     // compute a random hash for that pair, and init the DH session for it so that we can recognise it when we get the virtual peer for it.
     
-    RsFileHash hash = randomHashFromDestinationGxsId(to_gxs_id) ;
-    
     tunnel_id = makeGxsTunnelId(from_gxs_id,to_gxs_id) ;
+    RsFileHash hash;
     
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
 
-        auto tunnel_it = _gxs_tunnel_contacts.find(tunnel_id);
+        auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);
 
-        if(tunnel_it  != _gxs_tunnel_contacts.end())
-        {
-#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            RsDbg() << "GxsTunnelService:: asking GXS tunnel for a tunnel that already exits. Ignoring." ;
-#endif
-            tunnel_it->second.local_services.insert(service_id);
-            return ;
-        }
-    }
+        if(!pinfo.hash.isNull())
+            pinfo.hash = randomHashFromDestinationGxsId(to_gxs_id) ;
 
-    GxsTunnelPeerInfo pinfo ;
+        rstime_t now = time(NULL) ;
 
-    rstime_t now = time(NULL) ;
+        pinfo.last_contact = now ;
+        pinfo.last_keep_alive_sent = now ;
+        pinfo.status = GxsTunnelStatus::TUNNEL_DN ;
+        pinfo.own_gxs_id = from_gxs_id ;
+        pinfo.to_gxs_id = to_gxs_id ;
+        pinfo.local_services.insert(service_id);
+        pinfo.last_tunnel_campain = now;
 
-    pinfo.last_contact = now ;
-    pinfo.last_keep_alive_sent = now ;
-    pinfo.status = GxsTunnelStatus::TUNNEL_DN ;
-    pinfo.own_gxs_id = from_gxs_id ;
-    pinfo.to_gxs_id = to_gxs_id ;
-    pinfo.hash = hash ;
-    pinfo.local_services = { service_id };
-    pinfo.last_tunnel_campain = now;
-
-    {
-        RsStackMutex stack(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-        
-        _gxs_tunnel_contacts[tunnel_id] = pinfo ;
-    }
+        hash = pinfo.hash;
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-    RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << hash << ", from " << from_gxs_id ;
-    RsDbg() << "Asking turtle router to monitor tunnels for hash " << hash ;
+        RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << pinfo.hash << ", from " << from_gxs_id ;
+        RsDbg() << "Asking turtle router to monitor tunnels for hash " << pinfo.hash ;
 #endif
+    }
 
     // Now ask the turtle router to manage a tunnel for that hash.
     
