@@ -865,7 +865,9 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
 	{
 		std::cerr << "Error while deserialising encryption key length: eklen = " << std::dec << eklen << ". Giving up decryption." << std::endl;
 		free(ek);
-		return false;
+        EVP_CIPHER_CTX_free(ctx);
+        EVP_PKEY_free(privateKey);
+        return false;
 	}
 
     memcpy(ek, (unsigned char*)in + in_offset, eklen);
@@ -879,6 +881,9 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
     if(!EVP_OpenInit(ctx, cipher, ek, eklen, iv, privateKey))
     {
         std::cerr << "(EE) Cannot decrypt data. Most likely reason: private GXS key is missing." << std::endl;
+        free(ek);
+        EVP_CIPHER_CTX_free(ctx);
+        EVP_PKEY_free(privateKey);
         return false;
     }
 	EVP_PKEY_free(privateKey) ;
@@ -886,7 +891,9 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
 	 if(inlen < (uint32_t)in_offset)
 	 {
 		 std::cerr << "Severe error in " << __PRETTY_FUNCTION__ << ": cannot encrypt. " << std::endl;
-		 return false ;
+        free(ek);
+        EVP_CIPHER_CTX_free(ctx);
+         return false ;
 	 }
     out = (uint8_t*)rs_malloc(inlen - in_offset);
 
@@ -897,7 +904,9 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
 	 {
          free(out) ;
 		 out = NULL ;
-		 return false;
+        free(ek);
+        EVP_CIPHER_CTX_free(ctx);
+         return false;
 	 }
 
     outlen = out_currOffset;
@@ -906,7 +915,9 @@ bool GxsSecurity::decrypt(uint8_t *& out, uint32_t & outlen, const uint8_t *in, 
 	 {
          free(out) ;
 		 out = NULL ;
-		 return false;
+        free(ek);
+        EVP_CIPHER_CTX_free(ctx);
+         return false;
 	 }
 
     outlen += out_currOffset;

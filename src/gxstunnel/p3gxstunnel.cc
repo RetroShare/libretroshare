@@ -272,7 +272,7 @@ void p3GxsTunnelService::updateTunnels()
                 if(tunnel.status != GxsTunnelStatus::CAN_TALK)
                 {
                     online_services[tunnel_it->first].insert(tunnel.local_services.begin(),tunnel.local_services.end());
-                    offline_services[tunnel_it->first].insert(tunnel.remote_services.begin(),tunnel.remote_services.end());
+                    online_services[tunnel_it->first].insert(tunnel.remote_services.begin(),tunnel.remote_services.end());
                 }
 
                 tunnel.status = GxsTunnelStatus::CAN_TALK;
@@ -1541,7 +1541,7 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
 
     if(vpid_it2 == _gxs_tunnel_virtual_peer_ids.end())
     {
-        std::cerr << "p3GxsTunnel::locked_sendEncryptedTunnelData(): error. VPID " << virtual_peer_id << " doesn't exist." << std::endl;
+        std::cerr << "p3GxsTunnel::locked_sendEncryptedVPIDData(): error. VPID " << virtual_peer_id << " doesn't exist." << std::endl;
         return false;
     }
 
@@ -1934,6 +1934,8 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
             cs->PeerId(*pinfo.virtual_peer_ids.begin());
 
             locked_sendEncryptedVPIDData(*pinfo.virtual_peer_ids.begin(),cs);
+
+            delete cs;
         }
 
 
