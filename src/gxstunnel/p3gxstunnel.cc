@@ -1763,13 +1763,15 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
         auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);
 
         if(pinfo.hash.isNull())
+        {
             pinfo.hash = randomHashFromDestinationGxsId(to_gxs_id) ;
+            pinfo.status = GxsTunnelStatus::TUNNEL_DN ;
+        }
 
         rstime_t now = time(NULL) ;
 
         pinfo.last_contact = now ;
         pinfo.last_keep_alive_sent = now ;
-        pinfo.status = GxsTunnelStatus::TUNNEL_DN ;
         pinfo.own_gxs_id = from_gxs_id ;
         pinfo.to_gxs_id = to_gxs_id ;
         pinfo.local_services.insert(service_id);
