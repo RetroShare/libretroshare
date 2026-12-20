@@ -1777,6 +1777,8 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
 
         hash = pinfo.hash;
 
+        mVpidsChanged = true; // forces re-checking of tunnels and VPIDs
+
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
         RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << pinfo.hash << ", from " << from_gxs_id ;
         RsDbg() << "Asking turtle router to monitor tunnels for hash " << pinfo.hash ;
