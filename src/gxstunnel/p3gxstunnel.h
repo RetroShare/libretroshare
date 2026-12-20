@@ -69,6 +69,7 @@
 //          - sending keep-alive packets to the VPIDs
 //          - closing dead server-side tunnels that are unused
 //          - asking new tunnels for client-side tunnels that have no VPIDs
+//		* VPIDs a "alive" as long as data is received from them.
 //
 //   Encryption
 //	    * for each VPID a random key is established using a signed DH key exchange for each connection (establishment of a new virtual peer)

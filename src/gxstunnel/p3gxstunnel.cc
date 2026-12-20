@@ -1247,7 +1247,6 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     
     vpid_info.tunnel_id = tunnel_id ;
     vpid_info.to_gxs_id = senders_id ;
-    vpid_it->second.last_data_TS = time(nullptr);	// stamp the virtual peer id.
 
     mVpidsChanged = true;
 
@@ -1276,6 +1275,7 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     }
 
     vpid_info.status = GxsTunnelVirtualPeerIdStatus::DH_DONE ;
+    vpid_info.last_data_TS = time(nullptr);
 
     // Now hash the key buffer into a 16 bytes key.
     memcpy(vpid_info.aes_key, RsDirUtil::sha1sum(key_buff,size).toByteArray(),GXS_TUNNEL_AES_KEY_SIZE) ;
@@ -1615,8 +1615,6 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
     {
         gitem2->data_bytes = data_bytes;
         gitem2->data_size  = data_size ;
-
-        vpid_it2->second.last_data_TS = time(nullptr);
 
         mTurtle->sendTurtleData(virtual_peer_id,gitem2) ;
         return true ;
