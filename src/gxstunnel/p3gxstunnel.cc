@@ -1762,7 +1762,7 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
 
         auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);
 
-        if(!pinfo.hash.isNull())
+        if(pinfo.hash.isNull())
             pinfo.hash = randomHashFromDestinationGxsId(to_gxs_id) ;
 
         rstime_t now = time(NULL) ;
