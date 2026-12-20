@@ -551,7 +551,6 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_DATA)
             handleRecvTunnelDataItem(virtual_peer_id,dynamic_cast<RsGxsTunnelDataItem*>(item)) ;
 
-
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS)
         handleRecvStatusItem(virtual_peer_id,dynamic_cast<RsGxsTunnelStatusItem*>(item)) ;
 
@@ -673,8 +672,6 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
 
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
         pendingGxsTunnelItems.push_back(refusal_item) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
-
-        delete item ;
     }
 }
 
