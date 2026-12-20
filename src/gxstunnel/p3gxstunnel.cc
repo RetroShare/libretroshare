@@ -549,29 +549,8 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     // 2 - if it's a status item, act accordingly.
 
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_DATA)
-        if(service->acceptDataFromPeer(to_gxs_id))
             handleRecvTunnelDataItem(virtual_peer_id,dynamic_cast<RsGxsTunnelDataItem*>(item)) ;
-        else
-        {
-            std::cerr << "  (WW) registered service " << std::hex << item->serviceId() << std::dec << " rejected the data from GxsId " << to_gxs_id << std::endl;
 
-            // 1 - send a status saying that the connection is refused. The tunnel may not exist yet so we use a vpid-based
-            //     addressing here.
-
-            RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
-
-            cs->status = RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED;
-            cs->service_id = item->serviceId();
-            cs->PeerId(virtual_peer_id);
-
-            {
-                RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-                locked_sendEncryptedVPIDData(virtual_peer_id,cs);
-            }
-
-            delete item ;
-            return;
-        }
 
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS)
         handleRecvStatusItem(virtual_peer_id,dynamic_cast<RsGxsTunnelStatusItem*>(item)) ;
@@ -618,6 +597,7 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
     
     RsGxsTunnelClientService *service = nullptr ;
     RsGxsTunnelId tunnel_id;
+    RsGxsId from_gxs_id;
 
     // perform a few checks
     {
@@ -653,14 +633,9 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
             return ;
         }
         pinfo.received_data_prints[item->unique_item_counter] = time(NULL) ;
+
+        from_gxs_id = pinfo.to_gxs_id;
     }
-
-    // 2 - send the data to the service
-
-    service->receiveData(tunnel_id,item->data,item->data_size) ;
-    
-    item->data = NULL ;		// avoids deletion, since the client has the memory now
-    item->data_size = 0 ;
 
     // imediately send an ACK for this item
 
@@ -669,10 +644,38 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
     ackitem->unique_item_counter = item->unique_item_counter ;
     ackitem->PeerId(RsPeerId(tunnel_id)) ;
 
-    RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-    pendingGxsTunnelItems.push_back(ackitem) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+    {
+        RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+        pendingGxsTunnelItems.push_back(ackitem) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+    }
 
+    // 2 - send the data to the service
 
+    if(service->acceptDataFromPeer(from_gxs_id))
+    {
+        service->receiveData(tunnel_id,item->data,item->data_size) ;
+
+        item->data = NULL ;		// avoids deletion, since the client has the memory now
+        item->data_size = 0 ;
+    }
+    else
+    {
+        std::cerr << "  (WW) registered service " << std::hex << item->serviceId() << std::dec << " rejects the data from GxsId " << from_gxs_id << std::endl;
+
+        // 1 - send a status saying that the connection is refused. The tunnel may not exist yet so we use a vpid-based
+        //     addressing here.
+
+        RsGxsTunnelStatusItem *refusal_item = new RsGxsTunnelStatusItem ;
+
+        refusal_item->status = RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED;
+        refusal_item->service_id = item->serviceId();
+        refusal_item->PeerId(RsPeerId(tunnel_id));
+
+        RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+        pendingGxsTunnelItems.push_back(refusal_item) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+
+        delete item ;
+    }
 }
 
 void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual_peer_id, RsGxsTunnelStatusItem *cs)
