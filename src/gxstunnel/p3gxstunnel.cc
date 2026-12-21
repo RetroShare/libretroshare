@@ -244,7 +244,12 @@ void p3GxsTunnelService::updateTunnels()
 
                 for(auto vpid_it = _gxs_tunnel_virtual_peer_ids.begin();vpid_it != _gxs_tunnel_virtual_peer_ids.end();)
                     if(vpid_it->second.tunnel_id == tunnel_it->first)
+                    {
+                        if(vpid_it->second.dh != nullptr)
+                            DH_free(vpid_it->second.dh) ;
+
                         vpid_it = _gxs_tunnel_virtual_peer_ids.erase(vpid_it);
+                    }
                     else
                         ++vpid_it;
 
