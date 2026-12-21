@@ -173,7 +173,8 @@ private:
         std::set<RsPeerId> virtual_peer_ids;                  // available turtle virtual peer ids for that tunnel. We always use the smallest one.
         RsGxsId to_gxs_id;                                    // gxs id we're talking to
         RsGxsId own_gxs_id ;                                  // gxs id we're using to talk.
-        TurtleFileHash hash ;                                 // hash that is last used. This is necessary for handling tunnel establishment
+        TurtleFileHash local_hash ;                           // hash that is used locally with turtle.
+        TurtleFileHash remote_hash ;                          // hash that is used remotely with turtle. Actually unused, except for debugging.
         std::set<uint32_t> local_services;                    // services for which the tunnel was requested locally
         std::set<uint32_t> remote_services;					  // services for which we're acting as server (meaning requested remotely)
         std::map<uint64_t,rstime_t> received_data_prints ;    // list of recently received messages, to avoid duplicates. Kept for 20 mins at most.

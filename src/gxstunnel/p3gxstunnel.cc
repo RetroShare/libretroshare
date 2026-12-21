@@ -292,7 +292,7 @@ void p3GxsTunnelService::updateTunnels()
 
                 tunnel.last_tunnel_campain = now;
 
-                mTurtle->forceReDiggTunnels( tunnel.hash );
+                mTurtle->forceReDiggTunnels( tunnel.local_hash );
             }
             ++tunnel_it;
         }
@@ -532,7 +532,9 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         {
             pinfo.to_gxs_id = to_gxs_id;                       // gxs id we're talking to
             pinfo.own_gxs_id = own_gxs_id;                     // gxs id we're using to talk.
-            pinfo.hash = hash;                                 // hash that is last used. This is necessary for handling tunnel establishment
+
+            if(!is_client_side)
+                pinfo.remote_hash = hash;                      // hash that is last used. This is necessary for handling tunnel establishment
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
             RsDbg() << "  Tunnel " << tunnel_id << " for vpid " << " does not exist. Creating it. " ;
@@ -849,7 +851,7 @@ void p3GxsTunnelService::addVirtualPeer(const TurtleFileHash& hash,const TurtleV
             // look for the GxsTunnelContact that contains this hash, so we can know which id was used.
 			std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::const_iterator it = _gxs_tunnel_contacts.begin();
             
-            while(it != _gxs_tunnel_contacts.end() && it->second.hash != hash) ++it ;
+            while(it != _gxs_tunnel_contacts.end() && it->second.local_hash != hash) ++it ;
 
 			if(it == _gxs_tunnel_contacts.end())
 			{
@@ -1762,9 +1764,9 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
 
         auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);
 
-        if(pinfo.hash.isNull())
+        if(pinfo.local_hash.isNull())
         {
-            pinfo.hash = randomHashFromDestinationGxsId(to_gxs_id) ;
+            pinfo.local_hash = randomHashFromDestinationGxsId(to_gxs_id) ;
             pinfo.status = GxsTunnelStatus::TUNNEL_DN ;
         }
 
@@ -1777,13 +1779,13 @@ void p3GxsTunnelService::startClientGxsTunnelConnection(const RsGxsId& to_gxs_id
         pinfo.local_services.insert(service_id);
         pinfo.last_tunnel_campain = now;
 
-        hash = pinfo.hash;
+        hash = pinfo.local_hash;
 
         mVpidsChanged = true; // forces re-checking of tunnels and VPIDs
 
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-        RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << pinfo.hash << ", from " << from_gxs_id ;
-        RsDbg() << "Asking turtle router to monitor tunnels for hash " << pinfo.hash ;
+        RsDbg() << "Starting tunnel management to " << to_gxs_id << ", hash = " << pinfo.local_hash << ", from " << from_gxs_id ;
+        RsDbg() << "Asking turtle router to monitor tunnels for hash " << pinfo.local_hash ;
 #endif
     }
 
@@ -1901,7 +1903,7 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 		    return false ;
 	    }
         auto& pinfo(tunnel_it->second);
-        hash = pinfo.hash ;
+        hash = pinfo.local_hash ;
 
 	    // check how many clients are used. If empty, close the tunnel
 
@@ -1996,6 +1998,8 @@ void p3GxsTunnelService::debug_dump()
     {
         std::cerr << "    tunnel_id=" << it->first << std::endl;
         std::cerr << "        From: " << it->second.own_gxs_id << " to " << it->second.to_gxs_id << std::endl;
+        std::cerr << "        local hash: " << it->second.local_hash << std::endl;
+        std::cerr << "        remote hash: " << it->second.remote_hash << std::endl;
         std::cerr << "        Services (local): " ; for(auto c:it->second.local_services) std::cerr << std::hex << c << std::dec << " " ; std::cerr << std::endl;
         std::cerr << "        Services (remote): " ; for(auto c:it->second.remote_services) std::cerr << std::hex << c << std::dec << " " ; std::cerr << std::endl;
         std::cerr << "        status=" << static_cast<int>(it->second.status) << " last_contact=" << (now-it->second.last_contact) <<" secs ago. Last_keep_alive_sent:" << (now - it->second.last_keep_alive_sent) << " secs ago." << std::endl;
