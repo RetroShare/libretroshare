@@ -628,6 +628,15 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
 
         auto& pinfo(_gxs_tunnel_contacts[tunnel_id]);	// already created by parent function
 
+        // imediately send an ACK for this item
+
+        auto ackitem = new RsGxsTunnelDataAckItem ;
+
+        ackitem->unique_item_counter = item->unique_item_counter ;
+        ackitem->PeerId(RsPeerId(tunnel_id)) ;
+
+        pendingGxsTunnelItems.push_back(ackitem) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+
         if(pinfo.received_data_prints.find(item->unique_item_counter) != pinfo.received_data_prints.end())
         {
             std::cerr << "(WW) received the same data item #" << std::hex << item->unique_item_counter << std::dec << " twice in last 20 mins. Tunnel id=" << tunnel_id << ". Probably a replay. Item will be dropped." << std::endl;
@@ -636,18 +645,6 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
         pinfo.received_data_prints[item->unique_item_counter] = time(NULL) ;
 
         from_gxs_id = pinfo.to_gxs_id;
-    }
-
-    // imediately send an ACK for this item
-
-    RsGxsTunnelDataAckItem *ackitem = new RsGxsTunnelDataAckItem ;
-
-    ackitem->unique_item_counter = item->unique_item_counter ;
-    ackitem->PeerId(RsPeerId(tunnel_id)) ;
-
-    {
-        RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-        pendingGxsTunnelItems.push_back(ackitem) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
     }
 
     // 2 - send the data to the service
