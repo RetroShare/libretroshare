@@ -1618,6 +1618,12 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
         gitem2->data_size  = data_size ;
 
         mTurtle->sendTurtleData(virtual_peer_id,gitem2) ;
+
+        // Only stamp outgoing data for client slide tunnels.
+
+        if(vpid_it2->second.direction == RsTurtleGenericDataItem::DIRECTION_SERVER)
+            vpid_it2->second.last_data_TS = time(nullptr);
+
         return true ;
     }
 
