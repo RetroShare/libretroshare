@@ -1687,7 +1687,7 @@ bool p3GxsTunnelService::requestSecuredTunnel(const RsGxsId& to_gxs_id, const Rs
 
 uint64_t p3GxsTunnelService::locked_getPacketCounter()
 {
-	return mCurrentPacketCounter++ ;
+    return RSRandom::random_u64();
 }
 
 bool p3GxsTunnelService::sendData(const RsGxsTunnelId &tunnel_id, uint32_t service_id, const uint8_t *data, uint32_t size)
