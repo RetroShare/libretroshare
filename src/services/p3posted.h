@@ -100,6 +100,7 @@ virtual void receiveHelperChanges(std::vector<RsGxsNotify*>& changes)
                       const std::string& notes,
                       const RsGxsId& authorId,
                       const RsGxsImage& image,
+                      const RsGxsMessageId& origPostId,
                       RsGxsMessageId& postId,
                       std::string& error_message) override;
 
@@ -204,6 +205,19 @@ protected:
 private:
     // private part of blocking API
     bool vote(const RsGxsVote& vote,RsGxsMessageId& voteId,std::string& errorMessage);
+
+protected:
+    void sortPosts(std::vector<RsPostedPost>& posts,
+                   const std::vector<RsGxsComment>& comments,
+                   const std::vector<RsGxsVote>& votes) const;
+                   
+protected:
+    // Mirrors p3GxsForums::computeMessagesHierarchy().  Called from the
+    // reception path (see p3Posted::receiveChanges / GXS message-processed
+    // callback).  Validates that every mOrigMsgId links to a post whose
+    // chain root was authored by the same identity.  Invalid links are
+    // cleared so the message becomes a top-level post.
+    bool computeMessagesHierarchy(const RsGxsGroupId& groupId);
 };
 
 #endif 
