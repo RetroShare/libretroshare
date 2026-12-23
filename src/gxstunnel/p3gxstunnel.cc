@@ -388,21 +388,21 @@ void p3GxsTunnelService::flush()
 
 	    rstime_t now = time(NULL) ;
 
-	    for(std::map<uint64_t, GxsTunnelData>::iterator it = pendingGxsTunnelDataItems.begin();it != pendingGxsTunnelDataItems.end();++it)
-		    if(now > RS_GXS_TUNNEL_DELAY_BETWEEN_RESEND + it->second.last_sending_attempt)
+        for(auto it = pendingGxsTunnelDataItems.begin();it != pendingGxsTunnelDataItems.end();++it)
+            if(now > RS_GXS_TUNNEL_DELAY_BETWEEN_RESEND + it->last_sending_attempt)
 		    {
-			    if(locked_sendEncryptedTunnelData(it->second.data_item))
+                if(locked_sendEncryptedTunnelData(it->data_item))
 			    {                    		
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
-                    RsDbg() << "  sending data item #" << std::hex << it->first << std::dec ;
+                    RsDbg() << "  sending data item #" << std::hex << it->data_item->unique_item_counter << std::dec ;
 #endif
-				    it->second.last_sending_attempt = now ;
+                    it->last_sending_attempt = now ;
 
                     // the item is kept until a ACK is received.
 			    }
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
 			    else
-                    RsDbg() << "  Cannot send item " << std::hex << it->first << std::dec ;
+                    RsDbg() << "  Cannot send item " << std::hex << it->data_item->unique_item_counter << std::dec ;
 #endif
 		    }
     }
@@ -576,18 +576,25 @@ void p3GxsTunnelService::handleRecvTunnelDataAckItem(RsGxsTunnelDataAckItem *ite
     RsDbg() << "  item counter = " << std::hex << item->unique_item_counter << std::dec ;
 #endif
     
-    // remove it from the queue.
+    // remove it from the queue. Linear search, because it's a list, but there's few items in this list most of the time.
     
-    std::map<uint64_t,GxsTunnelData>::iterator it = pendingGxsTunnelDataItems.find(item->unique_item_counter) ;
-    
-    if(it == pendingGxsTunnelDataItems.end())
+    bool found = false;
+
+    for(auto it = pendingGxsTunnelDataItems.begin();it != pendingGxsTunnelDataItems.end();)
+        if(it->data_item->unique_item_counter == item->unique_item_counter)
+        {
+            found = true;
+            delete it->data_item ;
+            it = pendingGxsTunnelDataItems.erase(it) ;
+        }
+        else
+            ++it;
+
+    if(!found)
     {
         std::cerr << "  (EE) item number " << std::hex << item->unique_item_counter << std::dec << " is unknown. This is unexpected." << std::endl;
         return ;
     }
-    
-    delete it->second.data_item ;
-    pendingGxsTunnelDataItems.erase(it) ;
 }
 
 void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& virtual_peer_id,RsGxsTunnelDataItem *item)
@@ -1618,12 +1625,6 @@ bool p3GxsTunnelService::locked_sendEncryptedVPIDData(const TurtleVirtualPeerId&
         gitem2->data_size  = data_size ;
 
         mTurtle->sendTurtleData(virtual_peer_id,gitem2) ;
-
-        // Only stamp outgoing data for client slide tunnels.
-
-        if(vpid_it2->second.direction == RsTurtleGenericDataItem::DIRECTION_SERVER)
-            vpid_it2->second.last_data_TS = time(nullptr);
-
         return true ;
     }
 
@@ -1747,11 +1748,13 @@ bool p3GxsTunnelService::sendData(const RsGxsTunnelId &tunnel_id, uint32_t servi
     item->PeerId(RsPeerId(tunnel_id)) ;
     memcpy(item->data,data,size) ;
     
-    GxsTunnelData& tdata( pendingGxsTunnelDataItems[item->unique_item_counter] ) ;
+    GxsTunnelData tdata;
     
     tdata.data_item = item ;
     tdata.last_sending_attempt = 0 ;	// never sent until now
-    
+
+    pendingGxsTunnelDataItems.push_back(tdata);
+
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
     RsDbg() << "  counter id : " << std::hex << item->unique_item_counter << std::dec ;
 #endif
@@ -1853,7 +1856,7 @@ bool p3GxsTunnelService::getTunnelInfo(const RsGxsTunnelId& tunnel_id,GxsTunnelI
     RsPeerId p(tunnel_id);
 
     for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
-        if(it->second.data_item->PeerId() == p)
+        if(it->data_item->PeerId() == p)
             ++info.pending_data_packets ;
 
     info.total_data_packets_sent=0 ;     
@@ -1867,9 +1870,9 @@ void p3GxsTunnelService::locked_dropPendingData(const RsGxsTunnelId& tunnel_id)
     const RsPeerId peer(tunnel_id) ;
 
     for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();)
-        if(it->second.data_item->PeerId() == peer)
+        if(it->data_item->PeerId() == peer)
         {
-            delete it->second.data_item ;
+            delete it->data_item ;
             it = pendingGxsTunnelDataItems.erase(it) ;
         }
         else
@@ -1976,7 +1979,7 @@ bool p3GxsTunnelService::getTunnelsInfo(std::vector<RsGxsTunnelService::GxsTunne
 
         RsPeerId p(it->first);
 		for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
-			if(it->second.data_item->PeerId() == p)
+            if(it->data_item->PeerId() == p)
 				++ti.pending_data_packets ;
 
 	    ti.total_data_packets_sent =0;     // not accounted for yet.

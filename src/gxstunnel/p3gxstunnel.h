@@ -209,7 +209,7 @@ private:
     struct GxsTunnelData
     {
         RsGxsTunnelDataItem *data_item ;
-        rstime_t    last_sending_attempt ;
+        rstime_t             last_sending_attempt ;
     };
     
     // This maps contains the current peers to talk to with distant chat.
@@ -220,7 +220,7 @@ private:
     // List of items to be sent asap. Used to store items that we cannot pass directly to
     // sendTurtleData(), because of Mutex protection.
 
-    std::map<uint64_t,GxsTunnelData> 		pendingGxsTunnelDataItems ;	// items that need provable transport and encryption
+    std::list<GxsTunnelData> 				pendingGxsTunnelDataItems ;	// items that need provable transport and encryption
     std::list<RsGxsTunnelItem*> 		    pendingGxsTunnelItems ;		// items that do not need provable transport, yet need encryption
     std::list<RsGxsTunnelDHPublicKeyItem*> 	pendingDHItems ;		
 
