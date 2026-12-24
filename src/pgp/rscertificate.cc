@@ -430,6 +430,7 @@ void RsCertificate::scan_ip(const std::string& ip_string, unsigned short port,un
 			certificate_version = buf[0];
 			break;
 		case CERTIFICATE_PTAG_PGP_SECTION:
+			delete[] crt->binary_pgp_key;	// a malformed certificate can have several PGP sections
 			crt->binary_pgp_key = new unsigned char[s];
 			memcpy(crt->binary_pgp_key, buf, s);
 			crt->binary_pgp_key_size = s;
