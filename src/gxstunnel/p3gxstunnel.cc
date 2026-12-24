@@ -530,8 +530,9 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         pinfo.last_contact = time(nullptr);
         pinfo.virtual_peer_ids.insert(virtual_peer_id);
 
-        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
-        pinfo.status = GxsTunnelStatus::CAN_TALK;
+        mVpidsChanged = true; // forces re-evaluation of tunnel health, since it is not really consistent to change it here.
+//        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
+//        pinfo.status = GxsTunnelStatus::CAN_TALK;
 
         if(new_tunnel)
         {
