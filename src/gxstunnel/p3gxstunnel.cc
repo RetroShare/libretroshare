@@ -419,7 +419,7 @@ void p3GxsTunnelService::flush()
         {
             RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
 
-            cs->status = RS_GXS_TUNNEL_STATUS_KEEP_ALIVE;
+            cs->status = RS_GXS_TUNNEL_STATUS_CLIENT_KEEP_ALIVE;
             cs->service_id = 0;
             cs->PeerId(RsPeerId(it->first)) ;
 
@@ -735,10 +735,31 @@ void p3GxsTunnelService::handleRecvStatusItem(const TurtleVirtualPeerId &virtual
         } // nothing more to do, because the decryption routing will update the last_contact time when decrypting.
             break ;
 
-        case RS_GXS_TUNNEL_STATUS_KEEP_ALIVE:
+        case RS_GXS_TUNNEL_STATUS_SERVER_KEEP_ALIVE_RESPONSE:
 #ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
-            RsDbg() << "GxsTunnelService::handleRecvGxsTunnelStatusItem(): received keep alive packet for tunnel! peerId=" << cs->PeerId() << " tunnel=" << tunnel_id ;
+            RsDbg() << "GxsTunnelService::handleRecvGxsTunnelStatusItem(): received keep alive server response packet for tunnel! peerId=" << cs->PeerId() << " tunnel=" << tunnel_id ;
 #endif
+            break;
+
+        case RS_GXS_TUNNEL_STATUS_CLIENT_KEEP_ALIVE:
+        {
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
+            RsDbg() << "GxsTunnelService::handleRecvGxsTunnelStatusItem(): received keep alive packet for tunnel! peerId=" << cs->PeerId() << " tunnel=" << tunnel_id << ". sending response.";
+#endif
+            RsGxsTunnelStatusItem *cs = new RsGxsTunnelStatusItem ;
+
+            cs->status = RS_GXS_TUNNEL_STATUS_SERVER_KEEP_ALIVE_RESPONSE;
+            cs->service_id = 0;
+
+            // We do not send to the virtual peer id, but to the tunnel id, so that the best VPID is used.
+            cs->PeerId(RsPeerId(tunnel_id));
+
+            // we send off-mutex to avoid deadlock.
+
+            pendingGxsTunnelItems.push_back(cs) ;
+        }
+
+
             break ;
 
         case RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED:

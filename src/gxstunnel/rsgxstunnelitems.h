@@ -35,11 +35,11 @@
 #include "serialiser/rstlvidset.h"
 #include "serialiser/rstlvfileitem.h"
 
-/* chat Flags */
 const uint32_t RS_GXS_TUNNEL_STATUS_CLOSING_DISTANT_CONNECTION = 0x0400;
 const uint32_t RS_GXS_TUNNEL_STATUS_ACK_DISTANT_CONNECTION     = 0x0800;
-const uint32_t RS_GXS_TUNNEL_STATUS_KEEP_ALIVE                 = 0x1000;
+const uint32_t RS_GXS_TUNNEL_STATUS_CLIENT_KEEP_ALIVE          = 0x1000;
 const uint32_t RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED           = 0x2000;
+const uint32_t RS_GXS_TUNNEL_STATUS_SERVER_KEEP_ALIVE_RESPONSE = 0x4000;
 
 const uint8_t RS_PKT_SUBTYPE_GXS_TUNNEL_DATA              = 0x01 ;
 const uint8_t RS_PKT_SUBTYPE_GXS_TUNNEL_DH_PUBLIC_KEY     = 0x02 ;
