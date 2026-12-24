@@ -105,14 +105,18 @@ RsTurtleSearchRequestItem *RsTurtleGenericSearchRequestItem::clone() const
 }
 
 RsTurtleGenericSearchRequestItem::RsTurtleGenericSearchRequestItem(const RsTurtleGenericSearchRequestItem& it)
-		: RsTurtleSearchRequestItem(it)
+		: RsTurtleSearchRequestItem(it), search_data_len(0), search_data(nullptr)
 {
-	search_data_len = it.search_data_len ;
-    search_data = (unsigned char*)rs_malloc(it.search_data_len) ;
 	service_id = it.service_id ;
 	request_type = it.request_type ;
 
-    memcpy(search_data,it.search_data,it.search_data_len) ;
+	// rs_malloc() ends the process when asked for 0 bytes.
+	if(it.search_data_len > 0)
+	{
+		search_data = (unsigned char*)rs_malloc(it.search_data_len) ;
+		search_data_len = it.search_data_len ;
+		memcpy(search_data,it.search_data,it.search_data_len) ;
+	}
 }
 
 template<> uint32_t RsTypeSerializer::serial_size(const RsRegularExpression::LinearizedExpression& r)
@@ -221,9 +225,13 @@ RsTurtleSearchResultItem *RsTurtleGenericSearchResultItem::duplicate() const
 {
     RsTurtleGenericSearchResultItem *sr = new RsTurtleGenericSearchResultItem ;
 
-    sr->result_data = (unsigned char*)rs_malloc(result_data_len) ;
-    memcpy(sr->result_data,result_data,result_data_len) ;
-    sr->result_data_len = result_data_len ;
+    // rs_malloc() ends the process when asked for 0 bytes.
+    if(result_data_len > 0)
+    {
+        sr->result_data = (unsigned char*)rs_malloc(result_data_len) ;
+        memcpy(sr->result_data,result_data,result_data_len) ;
+        sr->result_data_len = result_data_len ;
+    }
     sr->request_id = request_id ;
     return sr ;
 }
