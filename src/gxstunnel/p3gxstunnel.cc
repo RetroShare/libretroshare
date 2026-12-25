@@ -509,7 +509,9 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
             service = service_it->second;
     }
 
+#ifdef TO_REMOVE
     bool should_notify = false;
+#endif
 
     // Now check if the tunnel exist and possibly add that service to it.
 
@@ -531,8 +533,10 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         pinfo.virtual_peer_ids.insert(virtual_peer_id);
 
         mVpidsChanged = true; // forces re-evaluation of tunnel health, since it is not really consistent to change it here.
-//        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
-//        pinfo.status = GxsTunnelStatus::CAN_TALK;
+#ifdef TO_REMOVE
+        should_notify = (pinfo.status != GxsTunnelStatus::CAN_TALK);
+        pinfo.status = GxsTunnelStatus::CAN_TALK;
+#endif
 
         if(new_tunnel)
         {
@@ -562,8 +566,10 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_STATUS)
         handleRecvStatusItem(virtual_peer_id,dynamic_cast<RsGxsTunnelStatusItem*>(item)) ;
 
+#ifdef TO_REMOVE
     if(should_notify && service != nullptr)
         service->notifyTunnelStatus(tunnel_id,GxsTunnelStatus::CAN_TALK);
+#endif
 
     delete item ;
 }
@@ -1287,7 +1293,7 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     int size = DH_size(vpid_info.dh) ;
     RsTemporaryMemory key_buff(size) ;
 
-    if(size != DH_compute_key(key_buff,item->public_key,vpid_info.dh))
+    if(size != DH_compute_key_padded(key_buff,item->public_key,vpid_info.dh))
     {
         std::cerr << "  (EE) DH computation failed. Probably a bug. Error code=" << ERR_get_error() << std::endl;
         return ;
