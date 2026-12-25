@@ -44,6 +44,28 @@
 #include "util/cxx17retrocompat.h"
 
 
+namespace RsSerialiserDetail
+{
+	/* Load/store a scalar to/from the wire. The generic templates keep the
+	 * previous behaviour (raw copy + endian fix). The bool overloads exist to
+	 * avoid undefined behaviour: writing an arbitrary wire byte (e.g. 0xFF)
+	 * straight into a bool is UB, since a bool may only hold 0 or 1, so an
+	 * incoming byte is normalised to 0/1 and an outgoing bool to a 0/1 byte. */
+	template<typename INTT>
+	inline void loadScalar(INTT& member, const unsigned char* src)
+	{ memcpy(&member, src, sizeof(INTT)); member = rs_endian_fix(member); }
+
+	inline void loadScalar(bool& member, const unsigned char* src)
+	{ unsigned char b; memcpy(&b, src, 1); member = (b != 0); }
+
+	template<typename INTT>
+	inline void storeScalar(const INTT& member, unsigned char* dst)
+	{ INTT net = rs_endian_fix(member); memcpy(dst, &net, sizeof(INTT)); }
+
+	inline void storeScalar(bool member, unsigned char* dst)
+	{ unsigned char b = member ? 1u : 0u; memcpy(dst, &b, 1); }
+}
+
 struct RsTypeSerializer
 {
 	/** Use this wrapper to serialize raw memory chunks
@@ -119,8 +141,8 @@ struct RsTypeSerializer
 					print_stacktrace();
 					break;
 				}
-				INTT netorder_num = rs_endian_fix(member);
-				memcpy(ctx.mData + ctx.mOffset, &netorder_num, sizeof(INTT));
+				RsSerialiserDetail::storeScalar(
+				            member, ctx.mData + ctx.mOffset);
 				ctx.mOffset += sizeof(INTT);
 			}
 			break;
@@ -144,8 +166,8 @@ struct RsTypeSerializer
 					print_stacktrace();
 					break;
 				}
-                memcpy(&member, ctx.mData + ctx.mOffset, sizeof(INTT));
-				member = rs_endian_fix(member);
+				RsSerialiserDetail::loadScalar(
+				            member, ctx.mData + ctx.mOffset);
 				ctx.mOffset += sizeof(INTT);
 			}
 			break;

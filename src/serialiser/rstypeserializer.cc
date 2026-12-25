@@ -594,7 +594,11 @@ void RsTypeSerializer::RawMemoryWrapper::serial_process(
 			print_stacktrace();
 			break;
 		}
-		memcpy(ctx.mData + ctx.mOffset, first, second);
+		/* second==0 with a NULL first is valid (an empty buffer); guard the
+		 * memcpy so a NULL source is never passed to it (undefined behaviour,
+		 * even for zero length). */
+		if(second)
+			memcpy(ctx.mData + ctx.mOffset, first, second);
 		ctx.mOffset += second;
 		break;
 	case RsGenericSerializer::DESERIALIZE:

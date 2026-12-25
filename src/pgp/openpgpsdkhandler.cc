@@ -1540,7 +1540,7 @@ bool OpenPGPSDKHandler::mergeKeySignatures(ops_keydata_t *dst,const ops_keydata_
 			uint32_t length ;
 			unsigned char *tmp_data = src->packets[i].raw ; // put it in a tmp variable because read_packetHeader() will modify it!!
 
-			PGPKeyParser::read_packetHeader(tmp_data,tag,length) ;
+			PGPKeyParser::read_packetHeader(tmp_data,src->packets[i].raw + src->packets[i].length,tag,length) ;
 
 			if(tag == PGPKeyParser::PGP_PACKET_TAG_SIGNATURE)
 				to_add.insert(src->packets[i]) ;

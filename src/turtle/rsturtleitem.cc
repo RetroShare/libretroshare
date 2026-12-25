@@ -141,17 +141,27 @@ template<> bool RsTypeSerializer::deserialize(const uint8_t data[],uint32_t size
 
     ok &= getRawUInt32(data,size,&offset,&n) ;
 
+	// Each element consumes at least one byte on the wire, so a count larger
+	// than the bytes remaining is malformed. Reject it before resize(), or a
+	// crafted count (up to 2^32-1) forces a multi-gigabyte allocation from a
+	// tiny turtle search packet (remote memory-exhaustion DoS).
+	if(ok && n > size - offset) ok = false ;
+
 	if(ok) expr._tokens.resize(n) ;
 
 	for(uint32_t i=0;i<n && ok;++i) ok &= getRawUInt8(data,size,&offset,&expr._tokens[i]) ;
 
 	ok &= getRawUInt32(data,size,&offset,&n) ;
 
+	if(ok && n > size - offset) ok = false ;
+
 	if(ok) expr._ints.resize(n) ;
 
 	for(uint32_t i=0;i<n && ok;++i) ok &= getRawUInt32(data,size,&offset,&expr._ints[i]) ;
 
 	ok &= getRawUInt32(data,size,&offset,&n);
+
+	if(ok && n > size - offset) ok = false ;
 
 	if (ok) expr._strings.resize(n);
 
