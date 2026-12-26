@@ -101,9 +101,9 @@ bool p3GxsTunnelService::registerClientService(uint32_t service_id,RsGxsTunnelSe
 
 int p3GxsTunnelService::tick()
 {
-    
-#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
     rstime_t now = time(NULL);
+
+#ifdef DEBUG_GXS_TUNNEL_MANAGEMENT
 	static rstime_t last_dump = 0;
     
     if(now > last_dump + INTERVAL_BETWEEN_DEBUG_DUMP )
