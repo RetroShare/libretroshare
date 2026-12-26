@@ -800,6 +800,15 @@ bool p3GxsTunnelService::handleEncryptedData(const uint8_t *data_bytes,uint32_t 
     RsGxsTunnelItem *citem = NULL;
     RsGxsTunnelId tunnel_id;
 
+    // The sizes below are unsigned: an item that does not even hold the IV and the HMAC would wrap them around to about
+    // 4 GB, and the allocation or the HMAC check would then end the process. The item comes from the network, before
+    // any key is checked.
+    if(data_size <= GXS_TUNNEL_ENCRYPTION_IV_SIZE + GXS_TUNNEL_ENCRYPTION_HMAC_SIZE)
+    {
+        std::cerr << "(EE) GxsTunnel: encrypted item too short (" << data_size << " bytes) from virtual peer " << virtual_peer_id << ". Dropping it." << std::endl;
+        return false ;
+    }
+
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
 
