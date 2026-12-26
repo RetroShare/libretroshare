@@ -466,6 +466,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     if(item->PacketSubType() == RS_PKT_SUBTYPE_GXS_TUNNEL_DATA_ACK)
     {
         handleRecvTunnelDataAckItem(dynamic_cast<RsGxsTunnelDataAckItem*>(item)) ;
+        delete item;
         return;
     }
 
