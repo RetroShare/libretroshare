@@ -612,6 +612,16 @@ void p3GxsTunnelService::handleRecvTunnelDataAckItem(RsGxsTunnelDataAckItem *ite
 
 void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& virtual_peer_id,RsGxsTunnelDataItem *item)
 {
+    auto locked_pushRefusalItem = [this](uint32_t service_id,const RsGxsTunnelId& tunnel_id) {
+        RsGxsTunnelStatusItem *refusal_item = new RsGxsTunnelStatusItem ;
+
+        refusal_item->status = RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED;
+        refusal_item->service_id = service_id;
+        refusal_item->PeerId(RsPeerId(tunnel_id));
+
+        pendingGxsTunnelItems.push_back(refusal_item) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+    };
+
     // notify the client for the received data
     
 #ifdef DEBUG_GXS_TUNNEL_TRAFFIC
@@ -628,15 +638,6 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
     // perform a few checks
     {
 	    RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-        std::map<uint32_t,RsGxsTunnelClientService *>::const_iterator service_it = mRegisteredServices.find(item->service_id) ;
-
-        if(service_it == mRegisteredServices.end())
-	    {
-		    std::cerr << "  (EE) no registered service with ID " << std::hex << item->service_id << std::dec << ". Rejecting item." << std::endl;
-		    return ;
-	    }
-        service = service_it->second ;
-
         // The item peer id is the VPID that sent the item. This tells us if the service is locally or remotely managed
 
         auto vpid_it = _gxs_tunnel_virtual_peer_ids.find(virtual_peer_id);
@@ -669,6 +670,16 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
         }
         pinfo.received_data_prints[item->unique_item_counter] = time(NULL) ;
 
+        std::map<uint32_t,RsGxsTunnelClientService *>::const_iterator service_it = mRegisteredServices.find(item->service_id) ;
+
+        if(service_it == mRegisteredServices.end())
+        {
+            std::cerr << "  (EE) no registered service with ID " << std::hex << item->service_id << std::dec << ". Rejecting item." << std::endl;
+            locked_pushRefusalItem(item->service_id,tunnel_id);
+            return ;
+        }
+        service = service_it->second ;
+
         from_gxs_id = pinfo.to_gxs_id;
     }
 
@@ -688,14 +699,8 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
         // 1 - send a status saying that the connection is refused. The tunnel may not exist yet so we use a vpid-based
         //     addressing here.
 
-        RsGxsTunnelStatusItem *refusal_item = new RsGxsTunnelStatusItem ;
-
-        refusal_item->status = RS_GXS_TUNNEL_STATUS_SERVICE_REJECTED;
-        refusal_item->service_id = item->serviceId();
-        refusal_item->PeerId(RsPeerId(tunnel_id));
-
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
-        pendingGxsTunnelItems.push_back(refusal_item) ;	// we use the queue that does not need an ACK, in order to avoid an infinite loop ;-)
+        locked_pushRefusalItem(item->service_id,tunnel_id);
     }
 }
 
