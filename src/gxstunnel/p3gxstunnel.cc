@@ -767,6 +767,35 @@ void p3GxsTunnelService::receiveTurtleData(const RsTurtleGenericTunnelItem *gite
         // DH key items are sent even before we know who we speak to, so the virtual peer id is used in this
         // case only.
         RsGxsTunnelDHPublicKeyItem *dhitem = dynamic_cast<RsGxsTunnelDHPublicKeyItem*>(citem) ;
+
+        // Only one identity may sign the DH keys of a virtual peer. On a tunnel we asked for, it is the identity named in
+        // the hash: a node answering with another identity would otherwise get a contact of its own, which distant chat
+        // treats as one we opened. On a tunnel the peer asked for, it is the identity that signed the first key accepted:
+        // a later key signed by another identity would give the virtual peer a new tunnel id while the current tunnel
+        // still uses it. Checked before the key or the current DH session of the tunnel is used.
+        if(dhitem != NULL)
+        {
+            RsGxsId expected ;
+            {
+                RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+                std::map<TurtleVirtualPeerId,GxsTunnelDHInfo>::const_iterator vit = _gxs_tunnel_virtual_peer_ids.find(virtual_peer_id) ;
+
+                if(vit != _gxs_tunnel_virtual_peer_ids.end())
+                {
+                    if(vit->second.direction == RsTurtleGenericTunnelItem::DIRECTION_SERVER)
+                        expected = destinationGxsIdFromHash(vit->second.hash) ;
+                    else
+                        expected = vit->second.gxs_id ;	// null until a first DH key is accepted on this virtual peer
+                }
+            }
+            if(!expected.isNull() && RsGxsId(dhitem->signature.keyId) != expected)
+            {
+                std::cerr << "(SS) GxsTunnel: DH key on virtual peer " << virtual_peer_id << " is signed by " << dhitem->signature.keyId
+                          << ", but only " << expected << " may sign on this virtual peer. Dropping it." << std::endl;
+                delete citem ;
+                return ;
+            }
+        }
         
         if(dhitem != NULL)
         {
