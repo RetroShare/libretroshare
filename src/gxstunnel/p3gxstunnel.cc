@@ -477,7 +477,9 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
     RsGxsId own_gxs_id;
     RsGxsTunnelId tunnel_id;
     RsFileHash hash ;
+#ifdef TO_REMOVE
     RsGxsTunnelClientService *service = nullptr;
+#endif
 
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -497,6 +499,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         hash = dhinfo.hash;
         is_client_side = (dhinfo.direction == RsTurtleGenericDataItem::DIRECTION_SERVER);
 
+#ifdef TO_REMOVE
         auto service_it = mRegisteredServices.find(item->serviceId());
 
         if(service_it == mRegisteredServices.end())
@@ -508,6 +511,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         }
         else
             service = service_it->second;
+#endif
     }
 
 #ifdef TO_REMOVE
@@ -532,6 +536,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
 
         pinfo.last_contact = time(nullptr);
         pinfo.virtual_peer_ids.insert(virtual_peer_id);
+        pinfo.total_received += RsGxsTunnelSerialiser().size(item);
 
         mVpidsChanged = true; // forces re-evaluation of tunnel health, since it is not really consistent to change it here.
 #ifdef TO_REMOVE
