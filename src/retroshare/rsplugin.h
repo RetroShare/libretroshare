@@ -140,7 +140,6 @@ public:
     RsUtil::inited_ptr<RsReputations>   mReputations;
     RsUtil::inited_ptr<RsPosted>        mPosted;
     RsUtil::inited_ptr<RsWire>          mWire;
-#endif
     // Shared GXS distant sync service (NULL when built without
     // RS_USE_GXS_DISTANT_SYNC). Kept last so older plugins keep their layout.
     RsUtil::inited_ptr<RsGxsNetTunnelService> mGxsNetTunnel;
