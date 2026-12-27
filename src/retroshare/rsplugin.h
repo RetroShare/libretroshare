@@ -198,6 +198,15 @@ class RsPlugin
 		virtual RsAutoUpdatePage 	*qt_transfers_tab()	const	{ return NULL ; } // Tab to add in transfers, after turtle statistics.
 		virtual std::string   		 qt_transfers_tab_name()const	{ return "Tab" ; } // Tab name
 		virtual void         		 qt_sound_events(SoundEvents &/*events*/) const	{ } // Sound events
+		//
+		//============================= GUI (since API 0x000102) =====================//
+		//
+		// New methods are added at the end, so that the existing ones keep their position.
+		//
+		// Page to add to the Statistics window. The window takes ownership of it. A widget can only be
+		// shown in one place, so this must not be the page returned by qt_page().
+		//
+		virtual MainPage       		*qt_statistics_page()	const	{ return NULL ; }
 
 		// Provide buttons for the ChatWidget
 		virtual ChatWidgetHolder    *qt_get_chat_widget_holder(ChatWidget */*chatWidget*/) const { return NULL ; }
