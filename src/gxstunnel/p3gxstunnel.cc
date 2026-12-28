@@ -634,6 +634,7 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
     RsGxsTunnelClientService *service = nullptr ;
     RsGxsTunnelId tunnel_id;
     RsGxsId from_gxs_id;
+    bool acting_as_client = false;
 
     // perform a few checks
     {
@@ -679,13 +680,14 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const TurtleVirtualPeerId& vir
             return ;
         }
         service = service_it->second ;
+        acting_as_client = (bool)pinfo.local_services.count(item->service_id);
 
         from_gxs_id = pinfo.to_gxs_id;
     }
 
     // 2 - send the data to the service
 
-    if(service->acceptDataFromPeer(from_gxs_id))
+    if(acting_as_client || service->acceptDataFromPeer(from_gxs_id))
     {
         service->receiveData(tunnel_id,item->data,item->data_size) ;
 
