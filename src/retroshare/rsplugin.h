@@ -86,7 +86,7 @@ namespace resource_api
 // Plugin API version. Not used yet, but will be in the future the
 // main value that decides for compatibility.
 //
-#define RS_PLUGIN_API_VERSION        0x000101
+#define RS_PLUGIN_API_VERSION        0x000102
 
 // Used for the status of plugins.
 //
@@ -198,6 +198,7 @@ class RsPlugin
 		virtual RsAutoUpdatePage 	*qt_transfers_tab()	const	{ return NULL ; } // Tab to add in transfers, after turtle statistics.
 		virtual std::string   		 qt_transfers_tab_name()const	{ return "Tab" ; } // Tab name
 		virtual void         		 qt_sound_events(SoundEvents &/*events*/) const	{ } // Sound events
+		virtual MainPage       		*qt_statistics_page()	const	{ return NULL ; } // Page to add to the Statistics window.
 
 		// Provide buttons for the ChatWidget
 		virtual ChatWidgetHolder    *qt_get_chat_widget_holder(ChatWidget */*chatWidget*/) const { return NULL ; }
