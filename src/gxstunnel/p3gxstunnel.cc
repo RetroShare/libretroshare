@@ -1690,7 +1690,7 @@ bool p3GxsTunnelService::requestSecuredTunnel(const RsGxsId& to_gxs_id, const Rs
             error_code = RS_GXS_TUNNEL_ERROR_UNREGISTERED_SERVICE;
             return false;
         }
-
+#ifdef TO_REMOVE
         // Check that the service actually accepts tunnels toward this ID. If not, refuse to start the tunnel.
 
         if(!service_it->second->acceptDataFromPeer(to_gxs_id))
@@ -1699,6 +1699,7 @@ bool p3GxsTunnelService::requestSecuredTunnel(const RsGxsId& to_gxs_id, const Rs
             error_code = RS_GXS_TUNNEL_ERROR_SERVICE_DISABLED;
             return false;
         }
+#endif
     }
 
     // should be a parameter.
