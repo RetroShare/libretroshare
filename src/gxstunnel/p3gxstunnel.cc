@@ -1876,39 +1876,6 @@ RsGxsId p3GxsTunnelService::destinationGxsIdFromHash(const TurtleFileHash& sum)
     return RsGxsId(&sum.toByteArray()[4]);// takes the last 16 bytes
 }
 
-bool p3GxsTunnelService::getTunnelInfo(const RsGxsTunnelId& tunnel_id,GxsTunnelInfo& info)
-{
-	RS_STACK_MUTEX(mGxsTunnelMtx);
-
-    std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::const_iterator it = _gxs_tunnel_contacts.find(tunnel_id) ;
-
-    if(it == _gxs_tunnel_contacts.end())
-	    return false ;
-
-    info.destination_gxs_id = it->second.to_gxs_id;     
-    info.source_gxs_id      = it->second.own_gxs_id;	
-    info.tunnel_status      = it->second.status;	          
-    info.total_size_sent    = it->second.total_sent;	         
-    info.total_size_received= it->second.total_received;
-
-    info.client_side_services = it->second.local_services;
-    info.server_side_services = it->second.remote_services;
-
-    // Data packets
-
-    info.pending_data_packets = 0;
-    RsPeerId p(tunnel_id);
-
-    for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
-        if(it->data_item->PeerId() == p)
-            ++info.pending_data_packets ;
-
-    info.total_data_packets_sent=0 ;     
-    info.total_data_packets_received=0 ;
-
-    return true ;
-}
-
 void p3GxsTunnelService::locked_dropPendingData(const RsGxsTunnelId& tunnel_id)
 {
     const RsPeerId peer(tunnel_id) ;
@@ -2003,6 +1970,42 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
     return true ;
 }
 
+void p3GxsTunnelService::locked_loadTunnelInfo(const RsGxsTunnelId& tunnel_id,const GxsTunnelPeerInfo& pinfo,RsGxsTunnelService::GxsTunnelInfo& ti) const
+{
+    ti.tunnel_id = tunnel_id;
+    ti.destination_gxs_id = pinfo.to_gxs_id ;
+    ti.source_gxs_id = pinfo.own_gxs_id ;
+    ti.tunnel_status = pinfo.status ;
+    ti.total_size_sent = pinfo.total_sent ;
+    ti.total_size_received = pinfo.total_received ;
+    ti.client_side_services = pinfo.local_services;
+    ti.server_side_services = pinfo.remote_services;
+
+    ti.pending_data_packets = 0;
+    ti.active_virtual_peer_ids = pinfo.virtual_peer_ids.size();
+
+    RsPeerId p(tunnel_id);
+    for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
+        if(it->data_item->PeerId() == p)
+            ++ti.pending_data_packets ;
+
+    ti.total_data_packets_sent =0;     // not accounted for yet.
+    ti.total_data_packets_received=0 ; // not accounted for yet.
+}
+
+bool p3GxsTunnelService::getTunnelInfo(const RsGxsTunnelId& tunnel_id,GxsTunnelInfo& info)
+{
+    RS_STACK_MUTEX(mGxsTunnelMtx);
+
+    std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::const_iterator it = _gxs_tunnel_contacts.find(tunnel_id) ;
+
+    if(it == _gxs_tunnel_contacts.end())
+        return false ;
+
+    locked_loadTunnelInfo(it->first,it->second,info);
+    return true ;
+}
+
 bool p3GxsTunnelService::getTunnelsInfo(std::vector<RsGxsTunnelService::GxsTunnelInfo> &infos)
 {
     RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -2010,25 +2013,7 @@ bool p3GxsTunnelService::getTunnelsInfo(std::vector<RsGxsTunnelService::GxsTunne
     for(std::map<RsGxsTunnelId,GxsTunnelPeerInfo>::const_iterator it(_gxs_tunnel_contacts.begin());it!=_gxs_tunnel_contacts.end();++it)
     {
         GxsTunnelInfo ti ;
-        
-        ti.tunnel_id = it->first ;
-        ti.destination_gxs_id = it->second.to_gxs_id ;
-        ti.source_gxs_id = it->second.own_gxs_id ;
-        ti.tunnel_status = it->second.status ;
-        ti.total_size_sent = it->second.total_sent ;
-        ti.total_size_received = it->second.total_received ;
-
-		ti.pending_data_packets = 0;
-        ti.active_virtual_peer_ids = it->second.virtual_peer_ids.size();
-
-        RsPeerId p(it->first);
-		for(auto it(pendingGxsTunnelDataItems.begin());it!=pendingGxsTunnelDataItems.end();++it)
-            if(it->data_item->PeerId() == p)
-				++ti.pending_data_packets ;
-
-	    ti.total_data_packets_sent =0;     // not accounted for yet.
-	    ti.total_data_packets_received=0 ; // not accounted for yet.
-
+        locked_loadTunnelInfo(it->first,it->second,ti);
         infos.push_back(ti) ;
     }
     

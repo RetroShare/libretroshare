@@ -267,12 +267,9 @@ private:
     // Frees the data items of a tunnel that is being forgotten (no ACK can arrive any more).
     void locked_dropPendingData(const RsGxsTunnelId& tunnel_id) ;
     bool locked_sendClearTunnelData(RsGxsTunnelDHPublicKeyItem *item);	// this limits the usage to DH items. Others should be encrypted!
-    
-#ifndef V07_NON_BACKWARD_COMPATIBLE_CHANGE_004
+    void locked_loadTunnelInfo(const RsGxsTunnelId &tunnel_id, const GxsTunnelPeerInfo& pinfo, RsGxsTunnelService::GxsTunnelInfo& ti) const;
+
     bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const RsPeerId& virtual_peer_id) ;
-#else
-    bool handleEncryptedData(const uint8_t *data_bytes, uint32_t data_size, const RsPeerId& virtual_peer_id) ;
-#endif
 
     // local data
     
