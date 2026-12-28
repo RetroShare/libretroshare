@@ -1224,6 +1224,18 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
     }
     BN_bn2bin(item->public_key, data) ;
 
+    if(item->gxs_key.keyId != item->signature.keyId)
+    {
+        std::cerr << "  (SS) Security error in p3GxsTunnel DH handshake: supplied key " << item->gxs_key.keyId << " is not the same than the item's signature key " << item->signature.keyId << ". Refusing this handshape!" << std::endl;
+        return ;
+    }
+
+    if(!vpid_info.to_gxs_id.isNull() && item->gxs_key.keyId != vpid_info.to_gxs_id)
+    {
+        std::cerr << "(SS) Security error in p3GxsTunnel DH handshake: supplied key " << item->gxs_key.keyId << " is not the same than the key already stored in the existing virtual peer id: " << vpid_info.to_gxs_id << ". Refusing this handshape!" << std::endl;
+        return ;
+    }
+
     RsTlvPublicRSAKey signature_key ;
 
     // We need to get the key of the sender, but if the key is not cached, we
@@ -1257,17 +1269,6 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item,
             std::cerr << "(SS) Security error in p3GxsTunnel DH handshake: supplied key " << item->gxs_key.keyId << " is inconsistent. Refusing this handshape!" << std::endl;
 		    return ;
 	    }
-	    if(item->gxs_key.keyId != item->signature.keyId)
-	    {
-            std::cerr << "(SS) Security error in p3GxsTunnel DH handshake: supplied key " << item->gxs_key.keyId << " is not the same than the item's signature key " << item->signature.keyId << ". Refusing this handshape!" << std::endl;
-		    return ;
-	    }
-        if(!vpid_it->second.to_gxs_id.isNull() && item->gxs_key.keyId != vpid_it->second.to_gxs_id)
-        {
-            std::cerr << "(SS) Security error in p3GxsTunnel DH handshake: supplied key " << item->gxs_key.keyId << " is not the same than the key already stored in the existing virtual peer id: " << vpid_it->second.to_gxs_id << ". Refusing this handshape!" << std::endl;
-            return ;
-        }
-
 	    signature_key = item->gxs_key ;
     }
 
