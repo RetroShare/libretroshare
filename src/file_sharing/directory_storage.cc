@@ -313,23 +313,22 @@ void DirectoryStorage::checkSave()
 {
     rstime_t now = time(NULL);
 
-    if(mChanged && mLastSavedTime + MIN_INTERVAL_BETWEEN_REMOTE_DIRECTORY_SAVE < now)
 	{
-        mFileHierarchy->recursUpdateCumulatedSize(mFileHierarchy->mRoot);
+		RS_STACK_MUTEX(mDirStorageMtx) ;
 
-	   {
-		  RS_STACK_MUTEX(mDirStorageMtx) ;
-		  locked_check();
-	   }
+		if(!mChanged || mLastSavedTime + MIN_INTERVAL_BETWEEN_REMOTE_DIRECTORY_SAVE >= now)
+			return ;
 
-	   save(mFileName);
+		// The directory updater and the friends' updates change the list from other threads.
+		mFileHierarchy->recursUpdateCumulatedSize(mFileHierarchy->mRoot);
+		locked_check();
 
-	   {
-		  RS_STACK_MUTEX(mDirStorageMtx) ;
-		  mLastSavedTime = now ;
-		  mChanged = false ;
-	   }
+		// Cleared before the list is written: a change made meanwhile is saved the next time.
+		mLastSavedTime = now ;
+		mChanged = false ;
 	}
+
+	save(mFileName);
 }
 /******************************************************************************************************************/
 /*                                           Local Directory Storage                                              */
