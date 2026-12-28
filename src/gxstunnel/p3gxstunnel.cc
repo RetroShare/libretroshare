@@ -489,6 +489,7 @@ void p3GxsTunnelService::handleIncomingItem(const TurtleVirtualPeerId& virtual_p
         if(vpid_it == _gxs_tunnel_virtual_peer_ids.end())
         {
             std::cerr << "  (EE) received data through non existing vpid " << virtual_peer_id << std::endl;
+            delete item;
             return;
         }
         GxsTunnelDHInfo& dhinfo(vpid_it->second);
