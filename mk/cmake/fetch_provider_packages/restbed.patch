@@ -1,0 +1,45 @@
+From d5dc4e9aed45cb3b3e8f550d5dd838a5b7e14844 Mon Sep 17 00:00:00 2001
+From: David Bears <dbear4q@gmail.com>
+Date: Sat, 5 Dec 2026 12:22:55 -0500
+Subject: [PATCH] fix CMake files
+
+---
+ CMakeLists.txt       | 4 ----
+ cmake/Findasio.cmake | 4 ++--
+ 2 files changed, 2 insertions(+), 6 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 29ff0b4..35066a8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -34,10 +34,6 @@ if ( NOT DEFINED CMAKE_INSTALL_LIBDIR )
+     set( CMAKE_INSTALL_LIBDIR "library")
+ endif ( )
+ 
+-if ( CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT )
+-    set( CMAKE_INSTALL_PREFIX "${PROJECT_SOURCE_DIR}/distribution" CACHE PATH "Install path prefix" FORCE )
+-endif ( )
+-
+ if( ${CMAKE_CXX_COMPILER_ID} STREQUAL MSVC )
+     set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /D_WIN32_WINNT=0x0A00 /W4 /wd4068 /wd4702 /wd4996 /wd4265" )
+ endif ( )
+diff --git a/cmake/Findasio.cmake b/cmake/Findasio.cmake
+index 42f4095..e7b0469 100644
+--- a/cmake/Findasio.cmake
++++ b/cmake/Findasio.cmake
+@@ -1,10 +1,10 @@
+ find_path( asio_INCLUDE asio.hpp HINTS "/usr/include" "/usr/local/include" "/opt/local/include" )
+ 
+ if ( asio_INCLUDE )
+-    set( ASIO_FOUND TRUE )
++    set( asio_FOUND TRUE )
+     set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DASIO_STANDALONE=YES" )
+ 
+     message( STATUS "Found ASIO include at: ${asio_INCLUDE}" )
+ else ( )
+-    message( FATAL_ERROR "Failed to locate ASIO dependency." )
++    message( WARNING "Failed to locate ASIO dependency." )
+ endif ( )
+-- 
+2.56.1
+
