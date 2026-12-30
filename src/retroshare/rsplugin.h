@@ -66,6 +66,8 @@ class FeedNotify;
 class ToasterNotify;
 class ChatWidget;
 class ChatWidgetHolder;
+class MessagesDialog;
+class MessagesDialogHolder;
 // for gxs based plugins
 struct RsIdentity;
 class RsNxsNetMgr;
@@ -86,7 +88,7 @@ namespace resource_api
 // Plugin API version. Not used yet, but will be in the future the
 // main value that decides for compatibility.
 //
-#define RS_PLUGIN_API_VERSION        0x000102
+#define RS_PLUGIN_API_VERSION        0x000103
 
 // Used for the status of plugins.
 //
@@ -202,6 +204,9 @@ class RsPlugin
 
 		// Provide buttons for the ChatWidget
 		virtual ChatWidgetHolder    *qt_get_chat_widget_holder(ChatWidget */*chatWidget*/) const { return NULL ; }
+
+		// Provide buttons and tabs for the MessagesDialog (Mail page)
+		virtual MessagesDialogHolder *qt_get_messages_dialog_holder(MessagesDialog */*messagesDialog*/) const { return NULL ; }
 
 		virtual std::string    qt_stylesheet() { return ""; }
 		virtual QTranslator    *qt_translator(QApplication * /* app */, const QString& /* languageCode */, const QString& /* externalDir */ ) const	{ return NULL ; }
