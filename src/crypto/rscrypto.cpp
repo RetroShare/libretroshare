@@ -131,7 +131,10 @@ bool decryptAuthenticateData(const unsigned char *encrypted_data,uint32_t encryp
 	uint8_t *edata = (uint8_t*)encrypted_data;
 	uint32_t offset = 0;
 
-	if(encrypted_data_len < ENCRYPTED_MEMORY_HEADER_SIZE + ENCRYPTED_MEMORY_INITIALIZATION_VECTOR_SIZE + ENCRYPTED_MEMORY_EDATA_SIZE) return false ;
+	const uint32_t overhead_size = ENCRYPTED_MEMORY_HEADER_SIZE + ENCRYPTED_MEMORY_INITIALIZATION_VECTOR_SIZE + ENCRYPTED_MEMORY_EDATA_SIZE + ENCRYPTED_MEMORY_AUTHENTICATION_TAG_SIZE ;
+
+	// An item without data is refused too: there is nothing to decrypt.
+	if(encrypted_data_len <= overhead_size) return false ;
 
 	if(edata[0] != 0xae) return false ;
 	if(edata[1] != 0xad) return false ;
@@ -160,9 +163,10 @@ bool decryptAuthenticateData(const unsigned char *encrypted_data,uint32_t encryp
 	edata_size += ((uint32_t)edata[offset+2]) << 16 ;
 	edata_size += ((uint32_t)edata[offset+3]) << 24 ;
 
-	if(edata_size + ENCRYPTED_MEMORY_EDATA_SIZE + ENCRYPTED_MEMORY_AUTHENTICATION_TAG_SIZE + ENCRYPTED_MEMORY_INITIALIZATION_VECTOR_SIZE + ENCRYPTED_MEMORY_HEADER_SIZE != encrypted_data_len)
+	// edata_size comes from the peer: adding to it could wrap around.
+	if(edata_size != encrypted_data_len - overhead_size)
 	{
-		RSCRYPTO_ERROR() << "  ERROR: encrypted data size is " << edata_size << ", should be " << encrypted_data_len - (ENCRYPTED_MEMORY_EDATA_SIZE + ENCRYPTED_MEMORY_AUTHENTICATION_TAG_SIZE + ENCRYPTED_MEMORY_INITIALIZATION_VECTOR_SIZE + ENCRYPTED_MEMORY_HEADER_SIZE ) << std::endl;
+		RSCRYPTO_ERROR() << "  ERROR: encrypted data size is " << edata_size << ", should be " << encrypted_data_len - overhead_size << std::endl;
 		return false ;
 	}
 
