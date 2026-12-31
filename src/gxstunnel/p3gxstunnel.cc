@@ -377,6 +377,14 @@ void p3GxsTunnelService::handleRecvTunnelDataItem(const RsGxsTunnelId& tunnel_id
 				peer_from = it2->second.to_gxs_id ;
 				is_client_side = (it2->second.direction == RsTurtleGenericDataItem::DIRECTION_SERVER);
 			}
+
+            // The contact was there when the item was decrypted, but the mutex was released since: a close from another
+            // thread may have erased it.
+            if(it2 == _gxs_tunnel_contacts.end())
+            {
+                std::cerr << "(WW) GxsTunnel: data item for tunnel " << tunnel_id << ", which was closed meanwhile. Dropping it." << std::endl;
+                return ;
+            }
             
             // Check if the item has already been received. This is necessary because we actually re-send items until an ACK is received. If the ACK gets lost (connection interrupted) the
             // item may be received twice. This is conservative and ensure that no item is lost nor received twice.
@@ -791,6 +799,15 @@ bool p3GxsTunnelService::handleEncryptedData(const uint8_t *data_bytes,uint32_t 
 
     RsGxsTunnelItem *citem = NULL;
     RsGxsTunnelId tunnel_id;
+
+    // The sizes below are unsigned: an item that does not even hold the IV and the HMAC would wrap them around to about
+    // 4 GB, and the allocation or the HMAC check would then end the process. The item comes from the network, before
+    // any key is checked.
+    if(data_size <= GXS_TUNNEL_ENCRYPTION_IV_SIZE + GXS_TUNNEL_ENCRYPTION_HMAC_SIZE)
+    {
+        std::cerr << "(EE) GxsTunnel: encrypted item too short (" << data_size << " bytes) from virtual peer " << virtual_peer_id << ". Dropping it." << std::endl;
+        return false ;
+    }
 
     {
         RS_STACK_MUTEX(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
@@ -1743,7 +1760,13 @@ bool p3GxsTunnelService::closeExistingTunnel(const RsGxsTunnelId& tunnel_id, uin
 	    cs->status = RS_GXS_TUNNEL_FLAG_CLOSING_DISTANT_CONNECTION;
 	    cs->PeerId(RsPeerId(tunnel_id)) ;
 
-	    locked_sendEncryptedTunnelData(cs) ;	// that needs to be done off-mutex and before we close the tunnel also ignoring failure.
+	    // Sent before the contact is erased below, and failures are ignored. The send reads the contact and the virtual
+	    // peer maps, which the turtle thread and flush() change at the same time, so it needs the mutex like any other
+	    // locked_ call.
+	    {
+		    RsStackMutex stack(mGxsTunnelMtx); /********** STACK LOCKED MTX ******/
+		    locked_sendEncryptedTunnelData(cs) ;
+	    }
 	    delete cs ;
 
 	    if(direction == RsTurtleGenericTunnelItem::DIRECTION_SERVER) 	// nothing more to do for server side.

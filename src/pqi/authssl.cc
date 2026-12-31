@@ -1659,7 +1659,6 @@ bool    AuthSSLimpl::decrypt(void *&out, int &outlen, const void *in, int inlen)
 //        out = malloc(inlen);
 //        memcpy(out, in, inlen);
 //        outlen = inlen;
-        EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
         int eklen = 0, net_ekl = 0;
         unsigned char iv[EVP_MAX_IV_LENGTH];
         int ek_mkl = EVP_PKEY_size(mOwnPrivateKey);
@@ -1683,7 +1682,9 @@ bool    AuthSSLimpl::decrypt(void *&out, int &outlen, const void *in, int inlen)
         eklen = ntohl(net_ekl);
         in_offset += size_net_ekl;
 
-        if(eklen > (inlen-in_offset)) {
+        // The input can be a damaged file (a config file after a hard stop of
+        // the machine), so the key length must fit both ek and the input.
+        if(eklen <= 0 || eklen > ek_mkl || eklen > (inlen-in_offset)) {
             free(ek);
             return false;
         }
@@ -1700,9 +1701,11 @@ bool    AuthSSLimpl::decrypt(void *&out, int &outlen, const void *in, int inlen)
         in_offset += EVP_MAX_IV_LENGTH;
 
         const EVP_CIPHER* cipher = EVP_aes_128_cbc();
+        EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
 
         if(0 == EVP_OpenInit(ctx, cipher, ek, eklen, iv, mOwnPrivateKey)) {
             free(ek);
+            EVP_CIPHER_CTX_free(ctx);
             return false;
         }
 
@@ -1711,12 +1714,14 @@ bool    AuthSSLimpl::decrypt(void *&out, int &outlen, const void *in, int inlen)
         if(out == NULL)
         {
             free(ek) ;
+            EVP_CIPHER_CTX_free(ctx);
             return false ;
         }
         if(!EVP_OpenUpdate(ctx, (unsigned char*) out, &out_currOffset, (unsigned char*)in + in_offset, inlen - in_offset)) {
             free(ek);
 				free(out) ;
             out = NULL;
+            EVP_CIPHER_CTX_free(ctx);
             return false;
         }
 
@@ -1727,6 +1732,7 @@ bool    AuthSSLimpl::decrypt(void *&out, int &outlen, const void *in, int inlen)
             free(ek);
 				free(out) ;
             out = NULL;
+            EVP_CIPHER_CTX_free(ctx);
             return false;
         }
 

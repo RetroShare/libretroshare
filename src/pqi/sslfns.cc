@@ -111,6 +111,8 @@ X509_REQ *GenerateX509Req(
 		BIGNUM *ebn = BN_new();
 		BN_set_word(ebn, e);
 		RSA_generate_key_ex(rsa, nbits, ebn, NULL);
+		BN_free(ebn);
+		rsa = NULL;	// pkey owns the key since EVP_PKEY_assign_RSA(): EVP_PKEY_free(pkey) frees it
 
 	    // open the file.
 	    FILE *out;
@@ -219,6 +221,7 @@ X509_REQ *GenerateX509Req(
     {
 	    std::cerr << "(EE) Key creation failed: " << e.what() << std::endl;
 	    errString = e.what() ;
+        X509_REQ_free(req) ;
         req = NULL ;
     }
     

@@ -881,6 +881,17 @@ void p3turtle::handleSearchRequest(RsTurtleSearchRequestItem *item)
 	item->print(std::cerr,0) ;
 #endif
 
+	// A generic search without data is malformed. It must not be forwarded: it can crash the friends that receive it.
+
+	const RsTurtleGenericSearchRequestItem *generic_item = dynamic_cast<const RsTurtleGenericSearchRequestItem*>(item) ;
+
+	if(generic_item != nullptr && generic_item->search_data_len == 0)
+	{
+		RsWarn() << __PRETTY_FUNCTION__ << " Got an empty generic search from " << item->PeerId()
+		         << " => dropping." << std::endl;
+		return;
+	}
+
     uint32_t item_size = RsTurtleSerialiser().size(item);
 
 	if(item_size > TURTLE_MAX_SEARCH_REQ_ACCEPTED_SERIAL_SIZE)
@@ -1132,6 +1143,17 @@ void p3turtle::performLocalSearch_files(
 
 void p3turtle::handleSearchResult(RsTurtleSearchResultItem *item)
 {
+	// A generic result without data is malformed. It must not be forwarded: it can crash the friends that receive it.
+
+	const RsTurtleGenericSearchResultItem *generic_item = dynamic_cast<const RsTurtleGenericSearchResultItem*>(item) ;
+
+	if(generic_item != nullptr && generic_item->result_data_len == 0)
+	{
+		RsWarn() << __PRETTY_FUNCTION__ << " Got an empty generic search result from " << item->PeerId()
+		         << " => dropping." << std::endl;
+		return;
+	}
+
     // Filter out banned hashes from the result.
 
 	RsTurtleFTSearchResultItem *ftsr_tmp = dynamic_cast<RsTurtleFTSearchResultItem*>(item) ;
