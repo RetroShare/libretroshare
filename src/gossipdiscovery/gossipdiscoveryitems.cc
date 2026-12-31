@@ -122,7 +122,18 @@ void RsDiscContactItem::serial_process(RsGenericSerializer::SerializeJob j,RsGen
    // This is a hack. Normally we should have to different item types, in order to avoid this nonesense.
 
    if(j == RsGenericSerializer::DESERIALIZE)
+   {
+	   // Peeks the next TLV type (2 bytes) to choose the layout. Guard against a
+	   // truncated item: with fewer than 2 bytes left, GetTlvType reads past the
+	   // buffer (out-of-bounds read from discovery traffic). The size check is
+	   // written to avoid unsigned underflow/overflow.
+	   if(ctx.mSize < 2 || ctx.mOffset > ctx.mSize - 2)
+	   {
+		   ctx.mOk = false;
+		   return;
+	   }
 	   isHidden = ( GetTlvType( &(((uint8_t *) ctx.mData)[ctx.mOffset])  )==TLV_TYPE_STR_DOMADDR);
+   }
 
    if(isHidden)
    {

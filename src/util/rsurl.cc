@@ -293,17 +293,34 @@ RsUrl& RsUrl::setFragment(const std::string& fragment)
 {
 	ostringstream decoded;
 
-	size_t len = str.size();
-	size_t boundary = len-2; // % Encoded char must be at least 2 hex char
+	auto hexVal = [](char c) -> int
+	{
+		if (c >= '0' && c <= '9') return c - '0';
+		if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+		if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+		return -1;
+	};
+
+	const size_t len = str.size();
 	for (size_t i = 0; i < len; ++i)
 	{
-		if(str[i] == '%' && i < boundary)
+		/* A %-escape needs exactly two hex digits following the '%'. The input
+		 * is untrusted (links pasted by the user), so a malformed escape ('%'
+		 * at the end, '%gg', ...) must be passed through literally rather than
+		 * handed to std::stoi, which throws std::invalid_argument on non-hex
+		 * input and aborted the process. Avoid any size_t underflow too. */
+		if (str[i] == '%' && i + 2 < len)
 		{
-			decoded << static_cast<char>(std::stoi(
-			                                 str.substr(++i, 2), nullptr, 16 ));
-			++i;
+			const int hi = hexVal(str[i + 1]);
+			const int lo = hexVal(str[i + 2]);
+			if (hi >= 0 && lo >= 0)
+			{
+				decoded << static_cast<char>((hi << 4) | lo);
+				i += 2;
+				continue;
+			}
 		}
-		else decoded << str[i];
+		decoded << str[i];
 	}
 
 	return decoded.str();
