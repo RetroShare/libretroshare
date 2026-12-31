@@ -297,7 +297,31 @@ struct PrivateTrustPacket
 
 void PGPHandler::locked_readPrivateTrustDatabase()
 {
-	FILE *fdb = RsDirUtil::rs_fopen(_trustdb_path.c_str(),"rb") ;
+	if(locked_readPrivateTrustFile(_trustdb_path) > 0)
+		return;
+
+	// Nothing usable in the file. When it is missing (a stop between the two
+	// renames of replaceFileKeepingBackup()) or not empty (zeros left by a
+	// hard stop of the machine), the backup is read instead.
+	uint64_t size = 0;
+	if(RsDirUtil::checkFile(_trustdb_path, size) && size == 0)
+		return;
+
+	const std::string bak = _trustdb_path + ".bak";
+
+	if(!RsDirUtil::fileExists(bak) || locked_readPrivateTrustFile(bak) <= 0)
+		return;
+
+	RsWarn() << "PGPHandler: trust database " << _trustdb_path << " unreadable, its backup was loaded";
+
+	if(!restoreFromBackup(_trustdb_path))
+		RsErr() << "PGPHandler: could not copy " << bak << " over " << _trustdb_path;
+}
+
+// Returns the number of trust packets applied, -1 when the file is missing.
+int PGPHandler::locked_readPrivateTrustFile(const std::string& path)
+{
+	FILE *fdb = RsDirUtil::rs_fopen(path.c_str(),"rb") ;
 #ifdef DEBUG_PGPHANDLER
     RsErr() << "PGPHandler:  Reading private trust database." ;
 #endif
@@ -305,7 +329,7 @@ void PGPHandler::locked_readPrivateTrustDatabase()
 	if(fdb == NULL)
 	{
         RsErr() << "  private trust database not found. No trust info loaded." << std::endl ;
-		return ;
+		return -1 ;
 	}
 	std::map<RsPgpId,PGPCertificateInfo>::iterator it ;
 	PrivateTrustPacket trustpacket;
@@ -336,6 +360,7 @@ void PGPHandler::locked_readPrivateTrustDatabase()
 	fclose(fdb) ;
 
     RsErr() << "PGPHandler: Successfully read " << n_packets << " trust packets." ;
+	return n_packets ;
 }
 
 bool PGPHandler::locked_writePrivateTrustDatabase()
@@ -373,7 +398,7 @@ bool PGPHandler::locked_writePrivateTrustDatabase()
 
 	fclose(fdb) ;
 
-	if(!RsDirUtil::renameFile(_trustdb_path+".tmp",_trustdb_path))
+	if(!replaceFileKeepingBackup(_trustdb_path+".tmp",_trustdb_path))
 	{
         RsErr() << "  (EE) Cannot move temp file " << _trustdb_path+".tmp" << ". Bad write permissions?" ;
 		return false ;
@@ -423,6 +448,33 @@ bool PGPHandler::locked_syncTrustDatabase()
 		}
 	}
 	return true ;
+}
+
+bool PGPHandler::replaceFileKeepingBackup(const std::string& tmp_file,const std::string& file)
+{
+	// A rename can reach the disk before the data of the file it names: after
+	// a hard stop of the machine the file would hold only zeros.
+	if(!RsDirUtil::syncFileToDisk(tmp_file))
+		RsWarn() << "PGPHandler: could not flush " << tmp_file << " to the disk";
+
+	if(RsDirUtil::fileExists(file) && !RsDirUtil::renameFile(file,file+".bak"))
+		return false;
+
+	return RsDirUtil::renameFile(tmp_file,file);
+}
+
+bool PGPHandler::restoreFromBackup(const std::string& file)
+{
+	const std::string tmp_file = file + ".tmp";
+
+	if(!RsDirUtil::copyFile(file+".bak",tmp_file))
+		return false;
+
+	if(!RsDirUtil::syncFileToDisk(tmp_file))
+		RsWarn() << "PGPHandler: could not flush " << tmp_file << " to the disk";
+
+	// the file that could not be read is dropped, the backup stays as it is
+	return RsDirUtil::renameFile(tmp_file,file);
 }
 
 bool PGPHandler::syncDatabase()
@@ -482,7 +534,7 @@ bool PGPHandler::locked_syncPublicKeyring()
             RsErr() << "Cannot write public keyring tmp file. Disk full? Disk quota exceeded?" ;
             return false ;
         }
-        if(!RsDirUtil::renameFile(tmp_keyring_file,_pubring_path))
+        if(!replaceFileKeepingBackup(tmp_keyring_file,_pubring_path))
         {
             RsErr() << "Cannot rename tmp pubring file " << tmp_keyring_file << " into actual pubring file " << _pubring_path << ". Check writing permissions?!?" ;
             return false ;

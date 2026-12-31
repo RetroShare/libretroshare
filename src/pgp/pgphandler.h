@@ -208,8 +208,17 @@ public:
 
         bool locked_syncPublicKeyring();
         void locked_readPrivateTrustDatabase() ;
+        int  locked_readPrivateTrustFile(const std::string& path) ;
 		bool locked_writePrivateTrustDatabase() ;
         bool locked_syncTrustDatabase() ;
+
+        // Puts tmp_file in place of file once tmp_file is on the disk; the
+        // previous file is kept as file.bak.
+        static bool replaceFileKeepingBackup(const std::string& tmp_file,const std::string& file) ;
+
+        // Copies file.bak over file, when file could not be read and its
+        // backup could.
+        static bool restoreFromBackup(const std::string& file) ;
 
         static bool extract_name_and_comment(const char *uid,std::string& name,std::string& comment,std::string& email);
 
