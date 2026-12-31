@@ -84,6 +84,18 @@ public:
         bool importKeyPairData(rnp_input_t input);
         bool encryptData(const RsPgpId& key_id, bool armored, rnp_input_t input, rnp_output_t output);
 
+        /**
+         * Gets the passphrase of the secret key `id` for an operation that
+         * needs that key, checked against it. The passphrase callback can wait
+         * for the user, through a dialog on the GUI thread, and the GUI thread
+         * can need the PGP handler meanwhile: it is called without
+         * pgphandlerMtx, which is taken only to read and check the key. Asks
+         * again, up to three times, when the passphrase does not unlock the
+         * key. `passwd` stays empty for a key that has no passphrase.
+         * @return false if there is no such secret key or the user cancelled
+         */
+        bool getCheckedPassphrase(const RsPgpId& id, std::string& passwd);
+
         // RNP structures
 
         rnp_ffi_t mRnpFfi;
