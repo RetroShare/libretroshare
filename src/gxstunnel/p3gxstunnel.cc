@@ -957,6 +957,21 @@ void p3GxsTunnelService::handleRecvDHPublicKey(RsGxsTunnelDHPublicKeyItem *item)
         return ;
     }
 
+    // Only one identity may sign the DH keys of a virtual peer. On a tunnel we asked for, it is the identity named in the
+    // hash: a node answering with another identity would otherwise get a contact of its own, which distant chat treats as
+    // one we opened. On a tunnel the peer asked for, it is the identity that signed the first key accepted: a later key
+    // signed by another identity would give the virtual peer a new tunnel id while the current tunnel still uses it.
+
+    const RsGxsId expected_id = (it->second.direction == RsTurtleGenericTunnelItem::DIRECTION_SERVER) ?
+                                destinationGxsIdFromHash(it->second.hash) : it->second.gxs_id ;	// null until a first key is accepted
+
+    if(!expected_id.isNull() && RsGxsId(item->signature.keyId) != expected_id)
+    {
+        RsWarn() << "GxsTunnel: DH key on virtual peer " << vpid << " is signed by " << item->signature.keyId
+                 << ", but only " << expected_id << " may sign on this virtual peer. Dropping it." << std::endl;
+        return ;
+    }
+
     // Now check the signature of the DH public key item.
 
 #ifdef DEBUG_GXS_TUNNEL
