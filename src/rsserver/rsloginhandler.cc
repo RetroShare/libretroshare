@@ -28,13 +28,12 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rsevents.h"
 #include "util/rsdebug.h"
-
-#include <mutex>
+#include "util/rsthreads.h"
 
 // The cached passphrase is written by the GUI (password dialog, login) and by library threads (key signing,
 // decryption), read by the RNP passphrase callback on any thread: every access under this mutex. It is never
 // held while waiting for the user (sendEvent below), whose answer caches the passphrase again.
-static std::mutex sPassphraseMtx;
+static RsMutex sPassphraseMtx("RsLoginHandler passphrase");
 
 //#define DEBUG_RSLOGINHANDLER 1
 
@@ -132,7 +131,7 @@ bool RsLoginHandler::askForPassword(const std::string& title, const std::string&
 
     bool ask;
     {
-        std::lock_guard<std::mutex> lock(sPassphraseMtx);
+        RS_STACK_MUTEX(sPassphraseMtx);
         ask = cached_pgp_passphrase.empty() || prev_is_bad;
     }
 
@@ -157,7 +156,7 @@ bool RsLoginHandler::askForPassword(const std::string& title, const std::string&
     else
         RsDbg() << "  passwd is available in cache.";
 
-    std::lock_guard<std::mutex> lock(sPassphraseMtx);
+    RS_STACK_MUTEX(sPassphraseMtx);
 
     if(cached_pgp_passphrase.empty())	// request was cancelled.
     {
@@ -175,7 +174,7 @@ bool RsLoginHandler::cachePgpPassphrase(const std::string& s)
 {
     clearPgpPassphrase() ;
 
-    std::lock_guard<std::mutex> lock(sPassphraseMtx);
+    RS_STACK_MUTEX(sPassphraseMtx);
     cached_pgp_passphrase = s ;
 
     std::cerr << "(WW) Caching PGP passphrase." << std::endl;
@@ -187,7 +186,7 @@ bool RsLoginHandler::clearPgpPassphrase()
 
     // Just whipe out the memory instead of just releasing it.
 
-    std::lock_guard<std::mutex> lock(sPassphraseMtx);
+    RS_STACK_MUTEX(sPassphraseMtx);
     for(uint32_t i=0;i<cached_pgp_passphrase.length();++i)
         cached_pgp_passphrase[i] = 0 ;
 
