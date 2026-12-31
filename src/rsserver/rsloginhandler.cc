@@ -28,6 +28,12 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rsevents.h"
 #include "util/rsdebug.h"
+#include "util/rsthreads.h"
+
+// The cached passphrase is written by the GUI (password dialog, login) and by library threads (key signing,
+// decryption), read by the RNP passphrase callback on any thread: every access under this mutex. It is never
+// held while waiting for the user (sendEvent below), whose answer caches the passphrase again.
+static RsMutex sPassphraseMtx("RsLoginHandler passphrase");
 
 //#define DEBUG_RSLOGINHANDLER 1
 
@@ -123,7 +129,13 @@ bool RsLoginHandler::askForPassword(const std::string& title, const std::string&
 {
     RsDbg() << "asked for passwd: title=\"" << title << "\" key_details=\"" << key_details << "\" prev_is_bad=" << prev_is_bad ;
 
-    if(cached_pgp_passphrase.empty() || prev_is_bad)
+    bool ask;
+    {
+        RS_STACK_MUTEX(sPassphraseMtx);
+        ask = cached_pgp_passphrase.empty() || prev_is_bad;
+    }
+
+    if(ask)
     {
         RsDbg() << "  no passwd available in cache or previous passwd is bad. Clearing and re-asking." ;
         clearPgpPassphrase();	// so that we know if the subsequent request is cancelled or not.
@@ -144,6 +156,8 @@ bool RsLoginHandler::askForPassword(const std::string& title, const std::string&
     else
         RsDbg() << "  passwd is available in cache.";
 
+    RS_STACK_MUTEX(sPassphraseMtx);
+
     if(cached_pgp_passphrase.empty())	// request was cancelled.
     {
         cancelled = true;
@@ -159,6 +173,8 @@ bool RsLoginHandler::askForPassword(const std::string& title, const std::string&
 bool RsLoginHandler::cachePgpPassphrase(const std::string& s)
 {
     clearPgpPassphrase() ;
+
+    RS_STACK_MUTEX(sPassphraseMtx);
     cached_pgp_passphrase = s ;
 
     std::cerr << "(WW) Caching PGP passphrase." << std::endl;
@@ -170,6 +186,7 @@ bool RsLoginHandler::clearPgpPassphrase()
 
     // Just whipe out the memory instead of just releasing it.
 
+    RS_STACK_MUTEX(sPassphraseMtx);
     for(uint32_t i=0;i<cached_pgp_passphrase.length();++i)
         cached_pgp_passphrase[i] = 0 ;
 
