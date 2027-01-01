@@ -81,6 +81,8 @@ struct RsPostedPost: public RsSerializable, RsGxsGenericMsgData
 
 	RsGxsImage mImage;
 
+	std::set<RsGxsMessageId> mOlderVersions;
+
 	/// @see RsSerializable
 	virtual void serial_process( RsGenericSerializer::SerializeJob j,
 								 RsGenericSerializer::SerializeContext& ctx ) override
@@ -318,6 +320,7 @@ public:
                       const std::string& notes,
                       const RsGxsId& authorId,
                       const RsGxsImage& image,
+                      const RsGxsMessageId& origPostId,
                       RsGxsMessageId& postId,
                       std::string& error_message) =0;
 
