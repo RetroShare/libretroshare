@@ -323,14 +323,14 @@ CrashStackTrace::CrashStackTrace()
 #ifdef _WIN32
 	fflush(stderr);
 	TerminateProcess(GetCurrentProcess(), 128 + signum);
-#endif
+	__builtin_unreachable();
+#else
 	signal(signum, SIG_DFL);
-#ifndef _WIN32
 	sigset_t unblock;
 	sigemptyset(&unblock);
 	sigaddset(&unblock, signum);
 	pthread_sigmask(SIG_UNBLOCK, &unblock, nullptr);
-#endif
 	raise(signum);
 	_Exit(128 + signum);
+#endif
 }
