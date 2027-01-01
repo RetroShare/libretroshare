@@ -373,10 +373,10 @@ except FileNotFoundError:
 	print("Doxygen xml output dir not found: ", doxPrefix)
 	sys.exit(-1)
 
-for file in filesIterator:
+for file in sorted(filesIterator):
 	if file.endswith("8h.xml"):
 		processFile(os.path.join(doxPrefix, file))
 
 
-for incl in cppApiIncludesSet:
+for incl in sorted(cppApiIncludesSet):
 	cppApiIncludesFile.write(incl)
